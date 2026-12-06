@@ -42,7 +42,7 @@ nav a.on{background:var(--redsoft);color:var(--red);font-weight:700}
 <header class="top"><div class="topin">
   <div class="brand"><h1>統測數學B 刷題本</h1><p>商業與管理群 · 108–115 學年度歷屆試題 187 題（108 課綱範圍）</p></div>
   <div class="card-strip" id="strip" aria-label="最近 25 次作答"></div>
-  <nav id="nav"><a href="#practice">自由練習</a><a href="#exam">整份模擬考</a><a href="#wrong">錯題本</a><a href="#stats">我的紀錄</a><a href="#teacher" id="tlink" hidden>老師後台</a></nav>
+  <nav id="nav"><a href="#practice">自由練習</a><a href="#exam">整份模擬考</a><a href="#wrong">錯題本</a><a href="#stats">我的紀錄</a><a href="#teacher" id="tlink" hidden>老師後台</a><a href="c/" id="xlink" hidden>數學C 刷題本 ↗</a></nav>
 </div></header>
 
 <style>
@@ -189,7 +189,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const tx = s => esc(s).replace(/\n/g, '<br>');
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const isOk = (q, k) => !!k && q.a.includes(k) && (q.a.length === 1 || q.a === 'ABCD');
-const KEY = 'tvemb:v1';
+const KEY = 'tvemb:v1', SUBJ_CODE = 'B';
+if (!window.claude && !/claude/i.test(location.hostname)) { const xl = document.getElementById('xlink'); if (xl) xl.hidden = false; }
 let D;
 function load() { try { D = JSON.parse(localStorage.getItem(KEY)) } catch (e) { D = null } D = Object.assign({ log: [], wrong: {}, mastered: {}, exams: [], cfg: { units: [], years: [], diffs: [], count: 10, rand: true } }, D || {}); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(D)) } catch (e) {} strip(); schedulePush(); }
@@ -535,21 +536,27 @@ function askNick() {
 /* Google 試算表模式（GitHub Pages 版，設定 window.CLOUD_URL 時啟用） */
 const GAS_URL = String(window.CLOUD_URL || '').trim();
 CL.mode = GAS_URL ? 'gas' : 'claude';
-async function gas(body) {
+async function gasRaw(body) {
   const ac = new AbortController(), to = setTimeout(() => ac.abort(), 25000);
-  try { const r = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ac.signal }); return await r.json(); }
+  try { const r = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ s: SUBJ_CODE }, body)), signal: ac.signal }); return await r.json(); }
   finally { clearTimeout(to); }
+}
+/* 數學B 以外的科目需要新版 Apps Script（回應帶 v:2），舊版會把紀錄寫進數學B，所以先確認再寫入 */
+async function gas(body) {
+  if (SUBJ_CODE !== 'B' && !gas.v2) { const t = await gasRaw({ a: 'board', wk: '' }); if (t.v !== 2) throw new Error('old'); gas.v2 = true; }
+  return gasRaw(body);
 }
 const encLog = log => log.slice(-1800).map(l => `${l.id}|${l.ok ? 1 : 0}|${Math.round(l.t / 1000).toString(36)}|${(l.m || 'p')[0]}`).join(',');
 const decLog = str => String(str || '').split(',').filter(Boolean).map(x => { const [id, ok, t, m] = x.split('|'); return { id, ok: +ok, t: parseInt(t, 36) * 1000, m: { p: 'practice', w: 'wrong', e: 'exam' }[m] || 'practice' }; });
 function gasBody() { const w = wkStat(D.log); return { log: encLog(D.log), wrong: D.wrong, mastered: D.mastered, exams: D.exams.slice(-60), totN: D.log.length, totOK: D.log.filter(l => l.ok).length, wk: wkKey(), wN: w.n, wOK: w.ok }; }
-function gasAcct() { try { return JSON.parse(localStorage.getItem('tvemb:acct') || 'null'); } catch (e) { return null; } }
+/* 數學B、數學C 共用同一組帳號（同一網域的 localStorage） */
+function gasAcct() { try { return JSON.parse(localStorage.getItem('tve:acct') || localStorage.getItem('tvemb:acct') || 'null'); } catch (e) { return null; } }
 async function gasBoard() { try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
 async function gasLogin(name, pin) {
   const r = await gas({ a: 'login', name, pin, data: D.log.length ? gasBody() : null });
   if (!r.ok) return r;
   if (r.data) mergeIn({ log: decLog(r.data.log), wrong: r.data.wrong, mastered: r.data.mastered, exams: r.data.exams });
-  CL.me = CL.nick = name; CL.pin = pin; CL.can = true; lsSet('tvemb:acct', JSON.stringify({ name, pin }));
+  CL.me = CL.nick = name; CL.pin = pin; CL.can = true; lsSet('tve:acct', JSON.stringify({ name, pin }));
   strip(); push(); return r;
 }
 function askLogin() {
@@ -566,12 +573,12 @@ function askLogin() {
     if (!name) { e.textContent = '請輸入暱稱'; return; } if (!/^\d{4}$/.test(pin)) { e.textContent = '密碼要是 4 位數字'; return; }
     b.disabled = true; b.textContent = '登入中…'; e.textContent = '';
     try { const r = await gasLogin(name, pin); if (!r.ok) { e.textContent = r.err === 'pin' ? '密碼不對（這個暱稱已有人使用的話，請換一個）' : r.err === 'locked' ? `密碼錯太多次，請 ${r.wait || 10} 分鐘後再試` : r.err === 'busy' ? '伺服器忙碌中，請再按一次' : '登入失敗，請稍後再試'; b.disabled = false; b.textContent = '登入'; return; } d.remove(); gasBoard(); route(); }
-    catch (x) { e.textContent = '連不上雲端，請檢查網路'; b.disabled = false; b.textContent = '登入'; }
+    catch (x) { e.textContent = x && x.message === 'old' ? '雲端程式尚未更新：請老師到 Apps Script 貼上新版 Code.gs 並重新部署' : '連不上雲端，請檢查網路'; b.disabled = false; b.textContent = '登入'; }
   };
   b.onclick = go; [n, p].forEach(i => i.onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) go(); });
   d.querySelector('[data-no]').onclick = () => d.remove();
 }
-function gasLogout() { lsSet('tvemb:acct', ''); CL.me = CL.nick = ''; CL.pin = ''; route(); }
+function gasLogout() { lsSet('tve:acct', ''); lsSet('tvemb:acct', ''); CL.me = CL.nick = ''; CL.pin = ''; route(); }
 function askAdmin() {
   const d = document.createElement('div'); d.className = 'dlg';
   d.innerHTML = `<div role="dialog" aria-modal="true"><h2 style="font-size:20px;margin:0 0 8px">老師登入</h2><p class="muted" style="margin:0 0 10px">輸入在 Apps Script「指令碼屬性」設定的 ADMIN_KEY。</p><input id="adk" type="password" class="tin" autocomplete="off"><p id="ade" style="color:var(--red);min-height:1.4em;margin:8px 0 0"></p><div class="row"><button class="btn" data-ok>進入後台</button><button class="btn ghost" data-no>取消</button></div></div>`;
@@ -587,7 +594,7 @@ if (CL.mode === 'gas') (async () => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setTl); else setTl();
   CL.init = true; if (location.hash === '#teacher') route();
   const acct = gasAcct();
-  if (acct && acct.name) { try { const r = await gasLogin(acct.name, acct.pin); if (!r.ok) { lsSet('tvemb:acct', ''); } } catch (e) { CL.me = CL.nick = acct.name; CL.pin = acct.pin; CL.err = 'net'; } }
+  if (acct && acct.name) { try { const r = await gasLogin(acct.name, acct.pin); if (!r.ok) { lsSet('tve:acct', ''); lsSet('tvemb:acct', ''); } } catch (e) { CL.me = CL.nick = acct.name; CL.pin = acct.pin; CL.err = 'net'; } }
   CL.db = null; await gasBoard();
   if (!CL.nick && !lsGet('tvemb:skiplogin')) { lsSet('tvemb:skiplogin', '1'); askLogin(); }
   setInterval(() => { if (document.visibilityState === 'visible' && (location.hash || '#practice') === '#practice' && !S) gasBoard(); }, 60000);

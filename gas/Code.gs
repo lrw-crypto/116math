@@ -1,19 +1,24 @@
 /**
- * 統測數學B 刷題本：雲端服務（Google Apps Script）
+ * 統測數學B／數學C 刷題本：雲端服務（Google Apps Script）
  *
  * 部署方式見 gas/README.md。
- * 指令（POST，內容為 JSON 文字）：
- *   {a:"login", name, pin, data?}  登入；帳號不存在時自動建立。回傳 {ok, data}
- *   {a:"save",  name, pin, data}   儲存作答紀錄
- *   {a:"board", wk}                取得該週（週一日期 yyyy-mm-dd）排行榜資料
- *   {a:"admin", key}               老師後台：取得全部學生資料（key = 指令碼屬性 ADMIN_KEY）
+ * 指令（POST，內容為 JSON 文字；s 為科目 "B" 或 "C"，省略時為 "B"）：
+ *   {a:"login", s, name, pin, data?}  登入；帳號不存在時自動建立。回傳 {ok, data}
+ *   {a:"save",  s, name, pin, data}   儲存作答紀錄
+ *   {a:"board", s, wk}                取得該週（週一日期 yyyy-mm-dd）排行榜資料
+ *   {a:"admin", s, key}               老師後台：取得全部學生資料（key = 指令碼屬性 ADMIN_KEY）
+ *
+ * 帳號（暱稱＋密碼）兩科共用，存在 students 工作表；
+ * 數學B 的作答紀錄也在 students，數學C 的作答紀錄在 students_C。
  */
 const SHEET = 'students';
 const COLS = ['name', 'salt', 'hash', 'fails', 'lockUntil', 'created', 'updated', 'totN', 'totOK', 'wk', 'wN', 'wOK', 'log', 'extra'];
 const C = Object.fromEntries(COLS.map((c, i) => [c, i + 1]));
 const MAX_CELL = 49000;
+const DCOLS = ['updated', 'totN', 'totOK', 'wk', 'wN', 'wOK', 'log', 'extra'];
+const SUBJ_SHEET = { C: 'students_C' };
 
-function doGet() { return out({ ok: true, msg: '統測數學B 刷題本 雲端服務運作中' }); }
+function doGet() { return out({ ok: true, msg: '統測數學B／C 刷題本 雲端服務運作中' }); }
 
 function doPost(e) {
   let req;
@@ -35,13 +40,29 @@ function doPost(e) {
   }
 }
 
-function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function out(o) { o.v = 2; return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
 function sheet() {
   const ss = SpreadsheetApp.getActive();
   let s = ss.getSheetByName(SHEET);
   if (!s) { s = ss.insertSheet(SHEET); s.appendRow(COLS); s.setFrozenRows(1); s.getRange('A:Z').setNumberFormat('@'); }
   return s;
+}
+
+/** 某科目的作答紀錄放在哪裡：數學B 與帳號同一列；其他科目在各自的工作表，以暱稱對應 */
+function subj(req) { const c = String(req.s || 'B').toUpperCase(); return SUBJ_SHEET[c] ? c : 'B'; }
+function subjSheet(code) {
+  const ss = SpreadsheetApp.getActive(), nm = SUBJ_SHEET[code];
+  let s = ss.getSheetByName(nm);
+  if (!s) { s = ss.insertSheet(nm); s.appendRow(['name'].concat(DCOLS)); s.setFrozenRows(1); s.getRange('A:Z').setNumberFormat('@'); }
+  return s;
+}
+function loc(code, auth, row, name, create) {
+  if (code === 'B') return { s: auth, row: row, base: C.updated };
+  const s = subjSheet(code);
+  let r = findRow(s, name);
+  if (!r && create) { s.appendRow([name, '', 0, 0, '', 0, 0, '', '']); r = s.getLastRow(); }
+  return { s: s, row: r, base: 2 };
 }
 
 function findRow(s, name) {
@@ -83,54 +104,65 @@ function verify(s, name, pin, create) {
   return { row };
 }
 
-function readData(s, row) {
-  const r = s.getRange(row, 1, 1, COLS.length).getValues()[0];
+/** 讀出某一列的作答紀錄（L = loc() 的結果） */
+function readData(L) {
+  const r = L.s.getRange(L.row, L.base, 1, DCOLS.length).getValues()[0];
+  const g = k => r[DCOLS.indexOf(k)];
+  if (!String(g('updated') || '')) return null;
   let extra = {};
-  try { extra = JSON.parse(String(r[C.extra - 1] || '{}')); } catch (x) {}
-  return { log: String(r[C.log - 1] || ''), wrong: extra.wrong || {}, mastered: extra.mastered || {}, exams: extra.exams || [] };
+  try { extra = JSON.parse(String(g('extra') || '{}')); } catch (x) {}
+  return { log: String(g('log') || ''), wrong: extra.wrong || {}, mastered: extra.mastered || {}, exams: extra.exams || [] };
 }
 
-function writeData(s, row, d) {
+function writeData(L, d) {
   if (!d || typeof d !== 'object') return;
   const log = String(d.log || '').slice(-MAX_CELL);
   const extra = JSON.stringify({ wrong: d.wrong || {}, mastered: d.mastered || {}, exams: (d.exams || []).slice(-60) });
   if (extra.length > MAX_CELL) throw new Error('extra too large');
-  s.getRange(row, C.updated, 1, 8).setValues([[
+  L.s.getRange(L.row, L.base, 1, DCOLS.length).setValues([[
     new Date().toISOString(), Number(d.totN) || 0, Number(d.totOK) || 0,
     String(d.wk || ''), Number(d.wN) || 0, Number(d.wOK) || 0, log, extra]]);
 }
 
 function login(req) {
-  const s = sheet(), name = cleanName(req.name);
+  const s = sheet(), name = cleanName(req.name), code = subj(req);
   const v = verify(s, name, req.pin, true);
   if (v.err) return { ok: false, err: v.err, wait: v.wait };
-  if (v.created) { if (req.data) writeData(s, v.row, req.data); return { ok: true, created: true, data: null }; }
-  return { ok: true, data: readData(s, v.row) };
+  const L = loc(code, s, v.row, name, true);
+  const old = v.created ? null : readData(L);
+  if (!old) { if (req.data) writeData(L, req.data); return { ok: true, created: !!v.created, data: null }; }
+  return { ok: true, data: old };
 }
 
 function save(req) {
-  const s = sheet(), name = cleanName(req.name);
+  const s = sheet(), name = cleanName(req.name), code = subj(req);
   const v = verify(s, name, req.pin, false);
   if (v.err) return { ok: false, err: v.err, wait: v.wait };
-  writeData(s, v.row, req.data);
+  writeData(loc(code, s, v.row, name, true), req.data);
   return { ok: true };
 }
 
+/** 取出某科目全部列，統一成 {name, d:{updated,totN,...}} */
+function allRows(code) {
+  const s = code === 'B' ? sheet() : subjSheet(code), last = s.getLastRow();
+  if (last < 2) return [];
+  const base = code === 'B' ? C.updated : 2;
+  const names = s.getRange(2, 1, last - 1, 1).getValues();
+  const v = s.getRange(2, base, last - 1, DCOLS.length).getValues();
+  return v.map((r, i) => ({ name: String(names[i][0]), d: Object.fromEntries(DCOLS.map((k, j) => [k, r[j]])) }));
+}
+
 function board(req) {
-  const s = sheet(), wk = String(req.wk || ''), last = s.getLastRow();
-  if (last < 2 || !wk) return { ok: true, rows: [] };
-  const v = s.getRange(2, 1, last - 1, COLS.length).getValues();
-  const rows = v.filter(r => String(r[C.wk - 1]) === wk && Number(r[C.wN - 1]) > 0)
-    .map(r => ({ nick: String(r[0]), n: Number(r[C.wN - 1]), ok: Number(r[C.wOK - 1]) }));
+  const wk = String(req.wk || '');
+  if (!wk) return { ok: true, rows: [] };
+  const rows = allRows(subj(req)).filter(x => String(x.d.wk) === wk && Number(x.d.wN) > 0)
+    .map(x => ({ nick: x.name, n: Number(x.d.wN), ok: Number(x.d.wOK) }));
   return { ok: true, rows };
 }
 
 function admin(req) {
   const key = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
   if (!key || String(req.key || '') !== key) { Utilities.sleep(1500); return { ok: false, err: 'key' }; }
-  const s = sheet(), last = s.getLastRow();
-  if (last < 2) return { ok: true, rows: [] };
-  const v = s.getRange(2, 1, last - 1, COLS.length).getValues();
-  return { ok: true, rows: v.map(r => { let extra = {}; try { extra = JSON.parse(String(r[C.extra - 1] || '{}')); } catch (x) {}
-    return { name: String(r[0]), updated: String(r[C.updated - 1]), log: String(r[C.log - 1] || ''), wrong: extra.wrong || {}, exams: extra.exams || [] }; }) };
+  return { ok: true, rows: allRows(subj(req)).map(x => { let extra = {}; try { extra = JSON.parse(String(x.d.extra || '{}')); } catch (e) {}
+    return { name: x.name, updated: String(x.d.updated), log: String(x.d.log || ''), wrong: extra.wrong || {}, exams: extra.exams || [] }; }) };
 }
