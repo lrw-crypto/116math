@@ -168,6 +168,7 @@ table.vg td.hi{background:light-dark(#fff3d6,#3a2f12)}table.vg td.ok{background:
 @media(max-width:600px){.top5 li{grid-template-columns:2em minmax(0,1fr) auto}.top5 li .muted{grid-column:2/-1;font-size:13px}}
 .mine{margin-top:10px;font-size:15px}
 .tt tbody tr{cursor:pointer}.tt tbody tr:hover td{background:var(--redsoft)}.tt tr.sel td{background:var(--redsoft)}
+.tin{width:100%;font-size:16px;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 .picklist{display:grid;gap:6px;max-height:420px;overflow:auto;margin-top:10px}
 .pk{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:none;text-align:start;width:100%;min-height:44px}
 .pk .qn{font-size:15px;flex:none;width:4.6em}.pk span.t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -176,6 +177,7 @@ table.vg td.hi{background:light-dark(#fff3d6,#3a2f12)}table.vg td.ok{background:
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="config.js" onerror="void 0"></script>
 <script src="data.js"></script>
 <script>
 {
@@ -474,8 +476,8 @@ const MIN_N = 10;
 function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function mergeIn(x) {
-  const seen = new Set(D.log.map(l => l.id + '@' + l.t));
-  for (const l of x.log || []) if (!seen.has(l.id + '@' + l.t)) D.log.push(l);
+  const k = l => l.id + '@' + Math.round(l.t / 1000), seen = new Set(D.log.map(k));
+  for (const l of x.log || []) if (!seen.has(k(l))) { seen.add(k(l)); D.log.push(l); }
   D.log.sort((a, b) => a.t - b.t); if (D.log.length > 5000) D.log.splice(0, D.log.length - 5000);
   for (const [id, w] of Object.entries(x.wrong || {})) if (!D.mastered[id] || D.mastered[id].t < w.t) { if (!D.wrong[id] || D.wrong[id].t < w.t) D.wrong[id] = w; }
   for (const [id, m] of Object.entries(x.mastered || {})) if (!D.wrong[id] || D.wrong[id].t < m.t) { D.mastered[id] = m; delete D.wrong[id]; }
@@ -483,8 +485,13 @@ function mergeIn(x) {
   D.exams.sort((a, b) => a.t - b.t);
   try { localStorage.setItem(KEY, JSON.stringify(D)) } catch (e) {}
 }
-function schedulePush() { if (!CL.db || !CL.me || !CL.nick || !CL.can) return; clearTimeout(CL.pushT); CL.pushT = setTimeout(push, 3000); }
+function schedulePush() { if (!(CL.db || CL.mode === 'gas') || !CL.me || !CL.nick || !CL.can) return; clearTimeout(CL.pushT); CL.pushT = setTimeout(push, 3000); }
 async function push() {
+  if (CL.mode === 'gas') {
+    if (!CL.me || !CL.pin) return; if (CL.busy) { CL.again = true; return; } CL.busy = true;
+    try { const r = await gas({ a: 'save', name: CL.me, pin: CL.pin, data: gasBody() }); CL.err = r.ok ? '' : 'net'; if (r.ok) gasBoard(); } catch (e) { CL.err = 'net'; }
+    CL.busy = false; if (CL.again) { CL.again = false; push(); } return;
+  }
   if (!CL.db || !CL.me || !CL.nick || !CL.can) return;
   if (CL.busy) { CL.again = true; return; }
   CL.busy = true;
@@ -503,16 +510,17 @@ function ranking() {
 }
 function boardHtml() {
   const ws = weekStart(), we = ws + 6 * 864e5, md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
-  if (!CL.ready) return `<div class="box board"><div class="bh"><h2>本週刷題王</h2><span class="muted">${md(ws)}–${md(we)}</span></div><p class="muted" style="margin:0">${CL.err === 'off' ? '排行榜需要登入 Claude 才能顯示。' : '排行榜載入中…'}</p></div>`;
+  if (!CL.ready) return `<div class="box board"><div class="bh"><h2>本週刷題王</h2><span class="muted">${md(ws)}–${md(we)}</span></div><p class="muted" style="margin:0">${CL.err === 'off' ? '排行榜需要登入 Claude 才能顯示。' : CL.err === 'net' ? '暫時連不上排行榜，請稍後重新整理。' : '排行榜載入中…'}</p></div>`;
   const R = ranking(), mine = R.findIndex(r => r.id === CL.me), my = wkStat(D.log), medal = ['🥇', '🥈', '🥉', '4', '5'];
   return `<div class="box board"><div class="bh"><h2>本週刷題王</h2><span class="muted">${md(ws)}–${md(we)} · 評分＝刷題數 50%＋答對率 50% · 本週至少 ${MIN_N} 題才列入</span></div>
   ${R.length ? `<ol class="top5">${R.slice(0, 5).map((r, i) => `<li class="${r.id === CL.me ? 'me' : ''}"><span class="rk">${medal[i]}</span><b class="nk"></b><span class="sc">${r.score.toFixed(1)} 分</span><span class="muted">${r.n} 題・答對 ${Math.round(r.acc * 100)}%</span></li>`).join('')}</ol>` : `<p class="muted" style="margin:6px 0">本週還沒有人做滿 ${MIN_N} 題，第一名等你來拿！</p>`}
-  <div class="mine">${CL.nick ? `我（<span class="mynk"></span>）本週 ${my.n} 題、答對率 ${my.n ? Math.round(my.ok / my.n * 100) : 0}%${mine >= 0 ? `，目前第 ${mine + 1} 名` : my.n < MIN_N ? `，再做 ${MIN_N - my.n} 題就能上榜` : ''}${CL.can ? '' : '（你目前只有檢視權限，成績無法上傳，請老師把你設為參與者）'}` : `<button class="btn ghost" id="setnk">設定暱稱，加入排行榜</button>`}</div></div>`;
+  <div class="mine">${CL.nick ? `我（<span class="mynk"></span>）本週 ${my.n} 題、答對率 ${my.n ? Math.round(my.ok / my.n * 100) : 0}%${mine >= 0 ? `，目前第 ${mine + 1} 名` : my.n < MIN_N ? `，再做 ${MIN_N - my.n} 題就能上榜` : ''}${CL.mode === 'gas' ? ` <a href="#" id="lgout">登出</a>` : CL.can ? '' : '（你目前只有檢視權限，成績無法上傳，請老師把你設為參與者）'}` : `<button class="btn ghost" id="setnk">${CL.mode === 'gas' ? '登入，加入排行榜' : '設定暱稱，加入排行榜'}</button>`}</div></div>`;
 }
 function fillBoardNames() {
   const R = ranking(); $app.querySelectorAll('.top5 .nk').forEach((el, i) => el.textContent = R[i] ? R[i].nick : '');
   const m = $app.querySelector('.mynk'); if (m) m.textContent = CL.nick;
-  const b = $app.querySelector('#setnk'); if (b) b.onclick = askNick;
+  const lo = $app.querySelector('#lgout'); if (lo) lo.onclick = e => { e.preventDefault(); dialog('登出後，這台裝置的作答紀錄仍會保留，下次登入會自動合併。確定登出？', '登出', gasLogout); };
+  const b = $app.querySelector('#setnk'); if (b) b.onclick = CL.mode === 'gas' ? askLogin : askNick;
 }
 function askNick() {
   if (!CL.db) return;
@@ -523,7 +531,68 @@ function askNick() {
   d.querySelector('[data-ok]').onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) ok(); };
   d.querySelector('[data-no]').onclick = () => d.remove();
 }
-(async () => {
+
+/* Google 試算表模式（GitHub Pages 版，設定 window.CLOUD_URL 時啟用） */
+const GAS_URL = String(window.CLOUD_URL || '').trim();
+CL.mode = GAS_URL ? 'gas' : 'claude';
+async function gas(body) {
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 25000);
+  try { const r = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ac.signal }); return await r.json(); }
+  finally { clearTimeout(to); }
+}
+const encLog = log => log.slice(-1800).map(l => `${l.id}|${l.ok ? 1 : 0}|${Math.round(l.t / 1000).toString(36)}|${(l.m || 'p')[0]}`).join(',');
+const decLog = str => String(str || '').split(',').filter(Boolean).map(x => { const [id, ok, t, m] = x.split('|'); return { id, ok: +ok, t: parseInt(t, 36) * 1000, m: { p: 'practice', w: 'wrong', e: 'exam' }[m] || 'practice' }; });
+function gasBody() { const w = wkStat(D.log); return { log: encLog(D.log), wrong: D.wrong, mastered: D.mastered, exams: D.exams.slice(-60), totN: D.log.length, totOK: D.log.filter(l => l.ok).length, wk: wkKey(), wN: w.n, wOK: w.ok }; }
+function gasAcct() { try { return JSON.parse(localStorage.getItem('tvemb:acct') || 'null'); } catch (e) { return null; } }
+async function gasBoard() { try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
+async function gasLogin(name, pin) {
+  const r = await gas({ a: 'login', name, pin, data: D.log.length ? gasBody() : null });
+  if (!r.ok) return r;
+  if (r.data) mergeIn({ log: decLog(r.data.log), wrong: r.data.wrong, mastered: r.data.mastered, exams: r.data.exams });
+  CL.me = CL.nick = name; CL.pin = pin; CL.can = true; lsSet('tvemb:acct', JSON.stringify({ name, pin }));
+  strip(); push(); return r;
+}
+function askLogin() {
+  const d = document.createElement('div'); d.className = 'dlg';
+  d.innerHTML = `<div role="dialog" aria-modal="true"><h2 style="font-size:20px;margin:0 0 8px">登入，加入排行榜</h2><p class="muted" style="margin:0 0 10px">第一次使用會自動建立帳號。暱稱建議用「座號＋名字」，老師才認得是你；之後換手機或電腦，用同樣的暱稱和密碼登入就能接續紀錄。暱稱、本週題數與答對率會顯示在排行榜，老師可以看到你的完整作答紀錄。</p>
+  <label class="muted">暱稱</label><input id="lgn" maxlength="20" autocomplete="off" class="tin" placeholder="例如 05 王小明">
+  <label class="muted" style="display:block;margin-top:10px">4 位數密碼</label><input id="lgp" maxlength="4" inputmode="numeric" autocomplete="off" class="tin" placeholder="例如 1234">
+  <p id="lge" style="color:var(--red);min-height:1.4em;margin:8px 0 0"></p>
+  <div class="row" style="margin-top:6px"><button class="btn" data-ok>登入</button><button class="btn ghost" data-no>先不要</button></div></div>`;
+  document.body.appendChild(d); const n = d.querySelector('#lgn'), p = d.querySelector('#lgp'), e = d.querySelector('#lge'), b = d.querySelector('[data-ok]'); n.focus();
+  p.addEventListener('input', () => { p.value = p.value.normalize('NFKC').replace(/\D/g, '').slice(0, 4); });
+  const go = async () => {
+    const name = n.value.normalize('NFKC').trim().toLowerCase().slice(0, 20), pin = p.value;
+    if (!name) { e.textContent = '請輸入暱稱'; return; } if (!/^\d{4}$/.test(pin)) { e.textContent = '密碼要是 4 位數字'; return; }
+    b.disabled = true; b.textContent = '登入中…'; e.textContent = '';
+    try { const r = await gasLogin(name, pin); if (!r.ok) { e.textContent = r.err === 'pin' ? '密碼不對（這個暱稱已有人使用的話，請換一個）' : r.err === 'locked' ? `密碼錯太多次，請 ${r.wait || 10} 分鐘後再試` : r.err === 'busy' ? '伺服器忙碌中，請再按一次' : '登入失敗，請稍後再試'; b.disabled = false; b.textContent = '登入'; return; } d.remove(); gasBoard(); route(); }
+    catch (x) { e.textContent = '連不上雲端，請檢查網路'; b.disabled = false; b.textContent = '登入'; }
+  };
+  b.onclick = go; [n, p].forEach(i => i.onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) go(); });
+  d.querySelector('[data-no]').onclick = () => d.remove();
+}
+function gasLogout() { lsSet('tvemb:acct', ''); CL.me = CL.nick = ''; CL.pin = ''; route(); }
+function askAdmin() {
+  const d = document.createElement('div'); d.className = 'dlg';
+  d.innerHTML = `<div role="dialog" aria-modal="true"><h2 style="font-size:20px;margin:0 0 8px">老師登入</h2><p class="muted" style="margin:0 0 10px">輸入在 Apps Script「指令碼屬性」設定的 ADMIN_KEY。</p><input id="adk" type="password" class="tin" autocomplete="off"><p id="ade" style="color:var(--red);min-height:1.4em;margin:8px 0 0"></p><div class="row"><button class="btn" data-ok>進入後台</button><button class="btn ghost" data-no>取消</button></div></div>`;
+  document.body.appendChild(d); const k = d.querySelector('#adk'), e = d.querySelector('#ade'); k.focus();
+  const go = async () => { e.textContent = '確認中…'; try { const r = await gas({ a: 'admin', key: k.value }); if (!r.ok) { e.textContent = '密碼不對'; return; } try { sessionStorage.setItem('tvemb:admin', k.value); } catch (x) {} CL.admin = true; CL.adminRows = r.rows; document.getElementById('tlink').hidden = false; d.remove(); location.hash = 'teacher'; route(); } catch (x) { e.textContent = '連不上雲端'; } };
+  d.querySelector('[data-ok]').onclick = go; k.onkeydown = ev => { if (ev.key === 'Enter') go(); };
+  d.querySelector('[data-no]').onclick = () => d.remove();
+}
+if (CL.mode === 'gas') (async () => {
+  let ak = ''; try { ak = sessionStorage.getItem('tvemb:admin') || ''; } catch (e) {}
+  if (ak) { CL.admin = true; document.getElementById('tlink').hidden = false; }
+  const setTl = () => { const tl = document.getElementById('tlogin'); if (tl) { tl.hidden = false; tl.onclick = e => { e.preventDefault(); askAdmin(); }; } };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setTl); else setTl();
+  CL.init = true; if (location.hash === '#teacher') route();
+  const acct = gasAcct();
+  if (acct && acct.name) { try { const r = await gasLogin(acct.name, acct.pin); if (!r.ok) { lsSet('tvemb:acct', ''); } } catch (e) { CL.me = CL.nick = acct.name; CL.pin = acct.pin; CL.err = 'net'; } }
+  CL.db = null; await gasBoard();
+  if (!CL.nick && !lsGet('tvemb:skiplogin')) { lsSet('tvemb:skiplogin', '1'); askLogin(); }
+  setInterval(() => { if (document.visibilityState === 'visible' && (location.hash || '#practice') === '#practice' && !S) gasBoard(); }, 60000);
+})();
+else (async () => {
   if (!window.claude || !claude.use) { CL.err = 'off'; CL.init = true; return; }
   let u, db; try { [u, db] = await Promise.all([claude.use('user'), claude.use('db')]); } catch (e) {}
   if (!u || !db) { CL.err = 'off'; CL.init = true; route(); return; }
@@ -545,10 +614,16 @@ function refresh() { const h = (location.hash || '#practice').slice(1); if ((h =
 let TV = { sel: null, sort: 'wk' };
 async function vTeacher() {
   draw(`<h2 style="font-size:28px">老師後台</h2><p class="lead">讀取全班作答紀錄中…</p>`);
-  let docs = [];
-  try { const snap = await CL.db.collection('stu').get(); docs = snap.docs.map(d => ({ id: d.id, ...d.data() })); }
-  catch (e) { draw(`<h2 style="font-size:28px">老師後台</h2><p class="lead">讀不到學生資料，請稍後再試。</p>`); return; }
-  let names = {}; try { names = await CL.u.profiles(docs.map(d => d.id)); } catch (e) {}
+  let docs = [], names = {};
+  if (CL.mode === 'gas') {
+    let ak = ''; try { ak = sessionStorage.getItem('tvemb:admin') || ''; } catch (e) {}
+    try { const r = await gas({ a: 'admin', key: ak }); if (!r.ok) throw 0; docs = r.rows.map(x => ({ id: x.name, nick: x.name, log: decLog(x.log), wrong: x.wrong, exams: x.exams, t: Date.parse(x.updated) || 0 })); }
+    catch (e) { draw(`<h2 style="font-size:28px">老師後台</h2><p class="lead">讀不到學生資料（老師密碼可能已變更或網路中斷）。</p><button class="btn" id="relog">重新登入</button>`); $app.querySelector('#relog').onclick = askAdmin; return; }
+  } else {
+    try { const snap = await CL.db.collection('stu').get(); docs = snap.docs.map(d => ({ id: d.id, ...d.data() })); }
+    catch (e) { draw(`<h2 style="font-size:28px">老師後台</h2><p class="lead">讀不到學生資料，請稍後再試。</p>`); return; }
+    try { names = await CL.u.profiles(docs.map(d => d.id)); } catch (e) {}
+  }
   CL.stu = docs.map(d => { const L = d.log || []; const w = wkStat(L); return { ...d, acct: (names[d.id] && names[d.id].name) || '', L, n: L.length, ok: L.filter(l => l.ok).length, wn: w.n, wok: w.ok, last: L.length ? L[L.length - 1].t : d.t || 0, best: (d.exams || []).reduce((m, e) => Math.max(m, e.score), -1), nex: (d.exams || []).length, nw: Object.keys(d.wrong || {}).filter(id => BY[id]).length }; });
   drawTeacher();
 }
@@ -561,15 +636,15 @@ function drawTeacher() {
   const hardQ = Object.entries(qAgg).filter(([, a]) => a.n >= 3).map(([id, a]) => ({ id, n: a.n, r: a.ok / a.n })).sort((a, b) => a.r - b.r).slice(0, 10);
   const uAgg = UNITS.map((u, i) => { const L = all.filter(l => BY[l.id] && BY[l.id].u === i); return { u, n: L.length, r: L.length ? L.filter(l => l.ok).length / L.length : null }; });
   const p = v => v == null ? '—' : Math.round(v * 100) + '%', tm = t => t ? `${new Date(t).getMonth() + 1}/${new Date(t).getDate()} ${String(new Date(t).getHours()).padStart(2, '0')}:${String(new Date(t).getMinutes()).padStart(2, '0')}` : '—';
-  draw(`<h2 style="font-size:28px">老師後台</h2><p class="lead">只有你（擁有者）和編輯者看得到這一頁。學生必須以「參與者」以上權限開啟網站並設定暱稱，紀錄才會上傳。</p>
+  draw(`<h2 style="font-size:28px">老師後台</h2><p class="lead">${CL.mode === 'gas' ? '資料來自你的 Google 試算表。學生登入（暱稱＋4 位數密碼）後，作答紀錄每次作答幾秒後自動上傳。' : '只有你（擁有者）和編輯者看得到這一頁。學生必須以「參與者」以上權限開啟網站並設定暱稱，紀錄才會上傳。'}</p>
   <div class="box row" style="gap:28px"><div><div class="muted">學生人數</div><div class="big">${st.length}</div></div><div><div class="muted">本週有作答</div><div class="big">${st.filter(s => s.wn).length}</div></div><div><div class="muted">本週作答題次</div><div class="big">${wAll.length}</div></div><div><div class="muted">全班整體答對率</div><div class="big">${all.length ? Math.round(all.filter(l => l.ok).length / all.length * 100) : 0}%</div></div>
   <div class="row" style="margin-left:auto"><button class="btn ghost" id="trf">重新整理</button><button class="btn ghost" id="tcsv">複製成績表</button></div></div>
   <div class="box"><div class="row" style="justify-content:space-between"><h2 style="margin:0">學生作答狀況</h2><div class="chips">${[['wk', '本週題數'], ['tot', '總題數'], ['acc', '答對率'], ['last', '最近作答'], ['nick', '暱稱']].map(([k, n]) => `<button class="chip ${TV.sort === k ? 'on' : ''}" data-s="${k}">${n}</button>`).join('')}</div></div>
-  ${rows.length ? `<div class="scroll"><table class="qt tt"><thead><tr><th>暱稱</th><th>Claude 帳號</th><th>本週題數</th><th>本週答對率</th><th>總題數</th><th>總答對率</th><th>待訂正</th><th>模擬考</th><th>最近作答</th></tr></thead><tbody>${rows.map((s, i) => `<tr data-i="${st.indexOf(s)}" class="${TV.sel === st.indexOf(s) ? 'sel' : ''}"><td class="nk"></td><td class="ac"></td><td>${s.wn}</td><td>${s.wn ? p(s.wok / s.wn) : '—'}</td><td>${s.n}</td><td>${s.n ? p(s.ok / s.n) : '—'}</td><td>${s.nw}</td><td>${s.nex ? s.nex + ' 次・最高 ' + s.best : '—'}</td><td>${tm(s.last)}</td></tr>`).join('')}</tbody></table></div><p class="muted">點一位學生看詳細紀錄。</p>` : '<div class="empty">還沒有學生上傳紀錄。把網站分享給學生（參與者權限），他們設定暱稱後就會出現在這裡。</div>'}</div>
+  ${rows.length ? `<div class="scroll"><table class="qt tt"><thead><tr><th>暱稱</th>${CL.mode === 'gas' ? '' : '<th>Claude 帳號</th>'}<th>本週題數</th><th>本週答對率</th><th>總題數</th><th>總答對率</th><th>待訂正</th><th>模擬考</th><th>最近作答</th></tr></thead><tbody>${rows.map((s, i) => `<tr data-i="${st.indexOf(s)}" class="${TV.sel === st.indexOf(s) ? 'sel' : ''}"><td class="nk"></td>${CL.mode === 'gas' ? '' : '<td class="ac"></td>'}<td>${s.wn}</td><td>${s.wn ? p(s.wok / s.wn) : '—'}</td><td>${s.n}</td><td>${s.n ? p(s.ok / s.n) : '—'}</td><td>${s.nw}</td><td>${s.nex ? s.nex + ' 次・最高 ' + s.best : '—'}</td><td>${tm(s.last)}</td></tr>`).join('')}</tbody></table></div><p class="muted">點一位學生看詳細紀錄。</p>` : '<div class="empty">還沒有學生上傳紀錄。把網站分享給學生（參與者權限），他們設定暱稱後就會出現在這裡。</div>'}</div>
   <div id="tdet"></div>
   <div class="box"><h2>全班各單元答對率</h2>${uAgg.map(x => `<div class="bar"><span>${esc(x.u)} <span class="muted">${x.n} 題次</span></span><span class="tr"><i style="width:${x.r == null ? 0 : Math.round(x.r * 100)}%"></i></span><span>${p(x.r)}</span></div>`).join('')}</div>
   <div class="box"><h2>全班最常答錯的題目</h2><p class="muted" style="margin:0 0 8px">至少 3 題次作答的題目，依全班答對率由低到高；右側為全國答對率。</p>${hardQ.length ? `<div class="wl">${hardQ.map(h => { const q = BY[h.id]; return `<button class="wi" data-q="${h.id}"><span class="qn">${q.y}-${q.n}</span><span>${esc(q.t)}</span><span class="muted" style="flex:none">全班 ${p(h.r)}（${h.n} 題次）・全國 ${pct(q.st.P)}</span></button>`; }).join('')}</div>` : '<div class="empty">資料還不夠。</div>'}</div>`);
-  $app.querySelectorAll('.tt tbody tr').forEach(tr => { const s = st[+tr.dataset.i]; tr.querySelector('.nk').textContent = s.nick || '（未設定）'; tr.querySelector('.ac').textContent = s.acct || '—'; tr.onclick = () => { TV.sel = +tr.dataset.i; drawTeacher(); document.getElementById('tdet').scrollIntoView({ behavior: 'smooth' }); }; });
+  $app.querySelectorAll('.tt tbody tr').forEach(tr => { const s = st[+tr.dataset.i]; tr.querySelector('.nk').textContent = s.nick || '（未設定）'; const ac = tr.querySelector('.ac'); if (ac) ac.textContent = s.acct || '—'; tr.onclick = () => { TV.sel = +tr.dataset.i; drawTeacher(); document.getElementById('tdet').scrollIntoView({ behavior: 'smooth' }); }; });
   $app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { TV.sort = b.dataset.s; drawTeacher(); });
   $app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { location.hash = 'practice'; setTimeout(() => run([BY[b.dataset.q]], 'practice'), 0); });
   $app.querySelector('#trf').onclick = vTeacher;
@@ -611,6 +686,6 @@ strip(); route();
 if (!window.renderMathInElement) window.addEventListener('load', () => math($app));
 }
 </script>
-<footer style="max-width:1100px;margin:0 auto;padding:0 max(4vw,16px) 40px"><p class="src">題目、附圖與標準答案皆以技專校院入學測驗中心公告之 108–115 學年度四技二專統一入學測驗「數學(B)」試題本與公告答案為準（商業與管理群適用），附圖由官方試題 PDF 裁切。詳解為本站自行撰寫。109 學年度第 2 題官方公告送分。已移除 108 課綱數學(B) 未列入的題目（行列式、二次曲線、微積分、信賴區間、系統抽樣，共 13 題）。難度依技專校院入學測驗中心公告資料專區「D3 各科答對率及鑑別指數表」的全國考生答對率分級（60% 以上為易、40%～60% 為中、40% 以下為難）；各選項作答比例取自「D4 各科選擇題選項分析」。</p></footer>
+<footer style="max-width:1100px;margin:0 auto;padding:0 max(4vw,16px) 40px"><p class="src"><a href="#" id="tlogin" hidden style="color:var(--sub);margin-right:10px">老師登入</a>題目、附圖與標準答案皆以技專校院入學測驗中心公告之 108–115 學年度四技二專統一入學測驗「數學(B)」試題本與公告答案為準（商業與管理群適用），附圖由官方試題 PDF 裁切。詳解為本站自行撰寫。109 學年度第 2 題官方公告送分。已移除 108 課綱數學(B) 未列入的題目（行列式、二次曲線、微積分、信賴區間、系統抽樣，共 13 題）。難度依技專校院入學測驗中心公告資料專區「D3 各科答對率及鑑別指數表」的全國考生答對率分級（60% 以上為易、40%～60% 為中、40% 以下為難）；各選項作答比例取自「D4 各科選擇題選項分析」。</p></footer>
 </body>
 </html>
