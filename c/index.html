@@ -42,7 +42,7 @@ nav a.on{background:var(--redsoft);color:var(--red);font-weight:700}
 <header class="top"><div class="topin">
   <div class="brand"><h1>統測數學C 刷題本</h1><p>共同科目數學(C) · 108–115 學年度歷屆試題 193 題（108 課綱範圍）</p></div>
   <div class="card-strip" id="strip" aria-label="最近 25 次作答"></div>
-  <nav id="nav"><a href="#practice">自由練習</a><a href="#exam">整份模擬考</a><a href="#wrong">錯題本</a><a href="#stats">我的紀錄</a><a href="#teacher" id="tlink" hidden>老師後台</a><a href="../" id="xlink" hidden>數學B 刷題本 ↗</a></nav>
+  <nav id="nav"><a href="#practice">自由練習</a><a href="#exam">整份模擬考</a><a href="#wrong">錯題本</a><a href="#stats">我的紀錄</a><a href="#teacher" id="tlink" hidden>老師後台</a><a href="../" class="xl" hidden>數學B ↗</a><a href="../a/" class="xl" hidden>數學A ↗</a></nav>
 </div></header>
 
 <style>
@@ -190,7 +190,7 @@ const tx = s => esc(s).replace(/\n/g, '<br>');
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const isOk = (q, k) => !!k && q.a.includes(k) && (q.a.length === 1 || q.a === 'ABCD');
 const KEY = 'tvemc:v1', SUBJ_CODE = 'C';
-if (!window.claude && !/claude/i.test(location.hostname)) { const xl = document.getElementById('xlink'); if (xl) xl.hidden = false; }
+if (!window.claude && !/claude/i.test(location.hostname)) document.querySelectorAll('.xl').forEach(x => x.hidden = false);
 let D;
 function load() { try { D = JSON.parse(localStorage.getItem(KEY)) } catch (e) { D = null } D = Object.assign({ log: [], wrong: {}, mastered: {}, exams: [], cfg: { units: [], years: [], diffs: [], count: 10, rand: true } }, D || {}); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(D)) } catch (e) {} strip(); schedulePush(); }
@@ -541,15 +541,15 @@ async function gasRaw(body) {
   try { const r = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ s: SUBJ_CODE }, body)), signal: ac.signal }); return await r.json(); }
   finally { clearTimeout(to); }
 }
-/* 數學B 以外的科目需要新版 Apps Script（回應帶 v:2），舊版會把紀錄寫進數學B，所以先確認再寫入 */
+/* 數學B 以外的科目需要支援該科的 Apps Script（回應帶 v:2，且 subs 含該科代碼），舊版會把紀錄寫進數學B，所以先確認再寫入 */
 async function gas(body) {
-  if (SUBJ_CODE !== 'B' && !gas.v2) { const t = await gasRaw({ a: 'board', wk: '' }); if (t.v !== 2) throw new Error('old'); gas.v2 = true; }
+  if (SUBJ_CODE !== 'B' && !gas.v2) { const t = await gasRaw({ a: 'board', wk: '' }); if (t.v !== 2 || !(t.subs ? String(t.subs).includes(SUBJ_CODE) : SUBJ_CODE === 'C')) throw new Error('old'); gas.v2 = true; }
   return gasRaw(body);
 }
 const encLog = log => log.slice(-1800).map(l => `${l.id}|${l.ok ? 1 : 0}|${Math.round(l.t / 1000).toString(36)}|${(l.m || 'p')[0]}`).join(',');
 const decLog = str => String(str || '').split(',').filter(Boolean).map(x => { const [id, ok, t, m] = x.split('|'); return { id, ok: +ok, t: parseInt(t, 36) * 1000, m: { p: 'practice', w: 'wrong', e: 'exam' }[m] || 'practice' }; });
 function gasBody() { const w = wkStat(D.log); return { log: encLog(D.log), wrong: D.wrong, mastered: D.mastered, exams: D.exams.slice(-60), totN: D.log.length, totOK: D.log.filter(l => l.ok).length, wk: wkKey(), wN: w.n, wOK: w.ok }; }
-/* 數學B、數學C 共用同一組帳號（同一網域的 localStorage） */
+/* 數學A、B、C 共用同一組帳號（同一網域的 localStorage） */
 function gasAcct() { try { return JSON.parse(localStorage.getItem('tve:acct') || localStorage.getItem('tvemb:acct') || 'null'); } catch (e) { return null; } }
 async function gasBoard() { try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
 async function gasLogin(name, pin) {
