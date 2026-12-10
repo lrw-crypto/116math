@@ -38,6 +38,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 nav{display:flex;flex-wrap:wrap;gap:4px;padding:0 0 10px}
 nav a{padding:9px 16px;border-radius:999px;text-decoration:none;color:var(--sub);font-weight:500;min-height:44px;display:inline-flex;align-items:center}
 nav a.on{background:var(--redsoft);color:var(--red);font-weight:700}
+@media(max-width:600px){.topin{padding-top:12px}.brand p{font-size:14px}.card-strip{margin-top:10px;padding:8px 0 10px}nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*max(4vw,16px));padding:0 max(4vw,16px) 8px}nav::-webkit-scrollbar{display:none}nav a{flex:none;white-space:nowrap;padding:8px 13px}}
+.mbar{display:none}
+@media(max-width:860px){.mbar{display:flex;gap:10px;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:4px 12px;margin:0 0 10px;font-size:15px}.mbar b{font-family:"Noto Serif TC",serif;font-size:20px;font-variant-numeric:tabular-nums}.mbar b.low{color:var(--red)}.mbar .lk{background:none;border:0;color:var(--red);font-weight:700;min-height:44px;padding:0 4px}}
 </style>
 <header class="top"><div class="topin">
   <div class="brand"><h1>統測數學B 刷題本</h1><p>商業與管理群 · 108–115 學年度歷屆試題 187 題（108 課綱範圍）</p></div>
@@ -188,7 +191,7 @@ const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tx = s => esc(s).replace(/\n/g, '<br>');
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const isOk = (q, k) => !!k && q.a.includes(k) && (q.a.length === 1 || q.a === 'ABCD');
+const isOk = (q, k) => q.a === 'ABCD' || (!!k && q.a === k);
 const KEY = 'tvemb:v1', SUBJ_CODE = 'B';
 if (!window.claude && !/claude/i.test(location.hostname)) document.querySelectorAll('.xl').forEach(x => x.hidden = false);
 let D;
@@ -327,6 +330,15 @@ function qCard(q, label, st) {
   return `<article class="q">${qHead(q, label)}<div class="stem">${tx(q.s)}</div>${figHtml(q)}${q.note ? `<p class="note">${tx(q.note)}</p>` : ''}${optsHtml(q, st)}${st.verdict || ''}${st.reveal && st.exp ? expHtml(q) : ''}</article>`;
 }
 
+/* 換題、作答後的捲動位置 */
+function toQ(how) {
+  if (how === 'keep') return;
+  const sm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  if (how === 'verdict') { const v = $app.querySelector('.verdict'); if (v) { const r = v.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 20) window.scrollTo({ top: scrollY + r.top - innerHeight * 0.3, behavior: sm }); } return; }
+  const c = $app.querySelector('.q'); if (c && matchMedia('(max-width:860px)').matches) { window.scrollTo(0, Math.max(0, c.getBoundingClientRect().top + scrollY - 8)); return; }
+  window.scrollTo(0, 0);
+}
+
 /* ---------- 自由練習 ---------- */
 function pool() { const c = D.cfg; return QS.filter(q => (!c.units.length || c.units.includes(q.u)) && (!c.years.length || c.years.includes(q.y)) && (!c.diffs.length || c.diffs.includes(q.d))); }
 function qStat(id) { const ls = D.log.filter(l => l.id === id); return ls.length ? `做過 ${ls.length} 次・對 ${ls.filter(l => l.ok).length}` : '未做過'; }
@@ -357,20 +369,20 @@ function vPractice() {
 /* ---------- 一題一題作答（練習／錯題） ---------- */
 let S = null;
 function run(list, mode) { S = { list: list.map(q => q.id), i: 0, mode, ans: {}, right: 0 }; vRun(); }
-function vRun() {
+function vRun(how = 'top') {
   const q = BY[S.list[S.i]], a = S.ans[q.id], done = !!a;
   const verdict = done ? `<div class="verdict ${isOk(q, a) ? 'ok' : 'no'}">${isOk(q, a) ? '答對了！' : `答錯了，正確答案是 (${q.a === 'ABCD' ? '送分' : q.a})`}</div>` : '';
   const sheet = S.list.map((id, i) => { const x = S.ans[id]; return `<button data-j="${i}" class="${i === S.i ? 'cur' : ''} ${x ? (isOk(BY[id], x) ? 'r' : 'w') : ''}" aria-label="第 ${i + 1} 題">${i + 1}<i></i></button>`; }).join('');
   draw(`<div class="qwrap"><div>${qCard(q, `${S.i + 1} / ${S.list.length}`, { pick: a, reveal: done, lock: done, verdict, exp: true })}
   <div class="nav2"><button class="btn ghost" id="pv" ${S.i ? '' : 'disabled'}>上一題</button>${S.i < S.list.length - 1 ? `<button class="btn" id="nx">下一題</button>` : `<button class="btn" id="fin">結束並看結果</button>`}</div></div>
   <aside class="side"><div class="muted">${S.mode === 'wrong' ? '錯題重練' : '自由練習'} · 答對 ${Object.entries(S.ans).filter(([id, k]) => isOk(BY[id], k)).length} / ${Object.keys(S.ans).length}</div><div class="sheet" style="margin-top:10px">${sheet}</div></aside></div>`);
-  $app.querySelectorAll('.opt').forEach(b => b.onclick = () => { const k = b.dataset.k; S.ans[q.id] = k; rec(q, isOk(q, k), S.mode); vRun(); });
+  $app.querySelectorAll('.opt').forEach(b => b.onclick = () => { const k = b.dataset.k; S.ans[q.id] = k; rec(q, isOk(q, k), S.mode); vRun('verdict'); });
   $app.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { S.i = +b.dataset.j; vRun(); });
   const pv = $app.querySelector('#pv'), nx = $app.querySelector('#nx'), fin = $app.querySelector('#fin');
   if (pv) pv.onclick = () => { S.i--; vRun(); }; if (nx) nx.onclick = () => { S.i++; vRun(); };
   if (fin) fin.onclick = () => vDone();
   if (done) initVis(q);
-  window.scrollTo(0, 0);
+  toQ(how);
 }
 function vDone() {
   const n = Object.keys(S.ans).length, r = Object.entries(S.ans).filter(([id, k]) => isOk(BY[id], k)).length;
@@ -395,35 +407,36 @@ function startExam(y) {
 function tick() {
   const el = document.getElementById('tm'); if (!E || !E.live) return clearInterval(timer);
   const left = Math.max(0, E.end - Date.now()), m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
-  if (el) { el.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; el.classList.toggle('low', left < 5 * 60000); }
+  [el, document.getElementById('tm2')].forEach(x => { if (x) { x.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; x.classList.toggle('low', left < 5 * 60000); } });
   if (!left) submit();
 }
-function vExam() {
+function vExam(how = 'top') {
   const q = BY[E.list[E.i]];
   const sheet = E.list.map((id, i) => `<button data-j="${i}" class="${i === E.i ? 'cur' : ''} ${E.ans[id] ? 'done' : ''}" aria-label="第 ${i + 1} 題">${i + 1}<i></i></button>`).join('');
-  draw(`<div class="qwrap"><div>${qCard(q, '第 ' + q.n + ' 題', { pick: E.ans[q.id] })}
+  draw(`<div class="qwrap"><div><div class="mbar"><span>剩餘 <b id="tm2">--:--</b></span><span class="muted">已作答 ${Object.keys(E.ans).length} / ${E.list.length}</span><button class="lk" id="tosheet">答案卡 ↓</button></div>${qCard(q, '第 ' + q.n + ' 題', { pick: E.ans[q.id] })}
   <div class="nav2"><button class="btn ghost" id="pv" ${E.i ? '' : 'disabled'}>上一題</button>${E.i < E.list.length - 1 ? '<button class="btn" id="nx">下一題</button>' : '<button class="btn" id="sb2">交卷</button>'}</div></div>
   <aside class="side"><div class="muted">${E.y} 學年度 數學(B) · 剩餘時間</div><div class="timer" id="tm">--:--</div><div class="muted" style="margin:6px 0 10px">已作答 ${Object.keys(E.ans).length} / ${E.list.length}</div><div class="sheet">${sheet}</div>
   <div class="row" style="margin-top:14px"><button class="btn" id="sb">交卷</button><button class="btn ghost" id="qt">放棄</button></div></aside></div>`);
-  tick();
-  $app.querySelectorAll('.opt').forEach(b => b.onclick = () => { const k = b.dataset.k; if (E.ans[q.id] === k) delete E.ans[q.id]; else E.ans[q.id] = k; vExam(); });
+  tick(); const g0 = id => $app.querySelector(id);
+  $app.querySelectorAll('.opt').forEach(b => b.onclick = () => { const k = b.dataset.k; if (E.ans[q.id] === k) delete E.ans[q.id]; else E.ans[q.id] = k; vExam('keep'); });
+  g0('#tosheet').onclick = () => $app.querySelector('.side').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   $app.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { E.i = +b.dataset.j; vExam(); });
   const g = id => $app.querySelector(id);
   if (g('#pv')) g('#pv').onclick = () => { E.i--; vExam(); }; if (g('#nx')) g('#nx').onclick = () => { E.i++; vExam(); };
   const ask = () => { const left = E.list.length - Object.keys(E.ans).length; dialog(left ? `還有 ${left} 題未作答，確定要交卷嗎？` : '確定要交卷嗎？', '交卷', submit); };
   g('#sb').onclick = ask; if (g('#sb2')) g('#sb2').onclick = ask;
   g('#qt').onclick = () => dialog('放棄這次模擬考？作答不會被記錄。', '放棄', () => { E = null; clearInterval(timer); vExamPick(); });
-  window.scrollTo(0, 0);
+  toQ(how);
 }
 function submit() {
   if (!E || !E.live) return; E.live = false; clearInterval(timer);
-  let r = 0; E.list.forEach(id => { const q = BY[id], k = E.ans[id], ok = isOk(q, k); if (ok) r++; if (k) rec(q, ok, 'exam'); else { const w = D.wrong[id] || { n: 0 }; w.n++; w.t = Date.now(); D.wrong[id] = w; } });
+  let r = 0; E.list.forEach(id => { const q = BY[id], k = E.ans[id], ok = isOk(q, k); if (ok) r++; if (k) rec(q, ok, 'exam'); else if (!ok) { const w = D.wrong[id] || { n: 0 }; w.n++; w.t = Date.now(); D.wrong[id] = w; } });
   E.right = r; E.score = Math.round(r / E.list.length * 100); D.exams.push({ y: E.y, score: E.score, t: Date.now(), dur: Math.round((Date.now() - E.t0) / 60000) }); save();
   E.i = 0; vReview();
 }
 function vReview() {
   const q = BY[E.list[E.i]], k = E.ans[q.id];
-  const verdict = `<div class="verdict ${isOk(q, k) ? 'ok' : 'no'}">${k ? (isOk(q, k) ? '答對' : `你選 (${k})，正確答案 (${q.a === 'ABCD' ? '送分' : q.a})`) : `未作答，正確答案 (${q.a})`}</div>`;
+  const verdict = `<div class="verdict ${isOk(q, k) ? 'ok' : 'no'}">${k ? (isOk(q, k) ? '答對' : `你選 (${k})，正確答案 (${q.a === 'ABCD' ? '送分' : q.a})`) : (q.a === 'ABCD' ? '未作答（本題官方送分，照樣得分）' : `未作答，正確答案 (${q.a})`)}</div>`;
   const sheet = E.list.map((id, i) => `<button data-j="${i}" class="${i === E.i ? 'cur' : ''} ${isOk(BY[id], E.ans[id]) ? 'r' : 'w'}">${i + 1}<i></i></button>`).join('');
   draw(`<div class="qwrap"><div>${qCard(q, '第 ' + q.n + ' 題', { pick: k, reveal: true, lock: true, verdict, exp: true })}
   <div class="nav2"><button class="btn ghost" id="pv" ${E.i ? '' : 'disabled'}>上一題</button><button class="btn" id="nx" ${E.i < E.list.length - 1 ? '' : 'disabled'}>下一題</button></div></div>
@@ -433,7 +446,7 @@ function vReview() {
   $app.querySelector('#pv').onclick = () => { E.i--; vReview(); }; $app.querySelector('#nx').onclick = () => { E.i++; vReview(); };
   $app.querySelector('#bk').onclick = () => { E = null; vExamPick(); };
   initVis(q);
-  window.scrollTo(0, 0);
+  toQ('top');
 }
 
 /* ---------- 錯題本 ---------- */
@@ -543,7 +556,10 @@ async function gasRaw(body) {
 }
 /* 數學B 以外的科目需要支援該科的 Apps Script（回應帶 v:2，且 subs 含該科代碼），舊版會把紀錄寫進數學B，所以先確認再寫入 */
 async function gas(body) {
-  if (SUBJ_CODE !== 'B' && !gas.v2) { const t = await gasRaw({ a: 'board', wk: '' }); if (t.v !== 2 || !(t.subs ? String(t.subs).includes(SUBJ_CODE) : SUBJ_CODE === 'C')) throw new Error('old'); gas.v2 = true; }
+  if (SUBJ_CODE === 'B' || gas.v2) return gasRaw(body);
+  const fit = t => t && t.v === 2 && (t.subs ? String(t.subs).includes(SUBJ_CODE) : SUBJ_CODE === 'C');
+  if (body.a === 'board') { const t = await gasRaw(body); if (!fit(t)) throw new Error('old'); gas.v2 = true; return t; }  /* 排行榜只讀，順便用它確認版本，省一次往返 */
+  const t = await gasRaw({ a: 'board', wk: '' }); if (!fit(t)) throw new Error('old'); gas.v2 = true;
   return gasRaw(body);
 }
 const encLog = log => log.slice(-1800).map(l => `${l.id}|${l.ok ? 1 : 0}|${Math.round(l.t / 1000).toString(36)}|${(l.m || 'p')[0]}`).join(',');
@@ -551,7 +567,7 @@ const decLog = str => String(str || '').split(',').filter(Boolean).map(x => { co
 function gasBody() { const w = wkStat(D.log); return { log: encLog(D.log), wrong: D.wrong, mastered: D.mastered, exams: D.exams.slice(-60), totN: D.log.length, totOK: D.log.filter(l => l.ok).length, wk: wkKey(), wN: w.n, wOK: w.ok }; }
 /* 數學A、B、C 共用同一組帳號（同一網域的 localStorage） */
 function gasAcct() { try { return JSON.parse(localStorage.getItem('tve:acct') || localStorage.getItem('tvemb:acct') || 'null'); } catch (e) { return null; } }
-async function gasBoard() { try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
+async function gasBoard() { try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; lsSet(KEY + ':board', JSON.stringify({ wk: wkKey(), rows: CL.board })); } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
 async function gasLogin(name, pin) {
   const r = await gas({ a: 'login', name, pin, data: D.log.length ? gasBody() : null });
   if (!r.ok) return r;
@@ -593,9 +609,12 @@ if (CL.mode === 'gas') (async () => {
   const setTl = () => { const tl = document.getElementById('tlogin'); if (tl) { tl.hidden = false; tl.onclick = e => { e.preventDefault(); askAdmin(); }; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setTl); else setTl();
   CL.init = true; if (location.hash === '#teacher') route();
+  /* 先顯示上次存下的本週排行榜，雲端（Apps Script 首次回應常要 2～3 秒）回來後再更新；登入與讀排行榜同時進行 */
+  try { const c = JSON.parse(lsGet(KEY + ':board') || 'null'); if (c && c.wk === wkKey() && Array.isArray(c.rows)) { CL.board = c.rows; CL.ready = true; } } catch (e) {}
+  CL.db = null; const bp = gasBoard();
   const acct = gasAcct();
-  if (acct && acct.name) { try { const r = await gasLogin(acct.name, acct.pin); if (!r.ok) { lsSet('tve:acct', ''); lsSet('tvemb:acct', ''); } } catch (e) { CL.me = CL.nick = acct.name; CL.pin = acct.pin; CL.err = 'net'; } }
-  CL.db = null; await gasBoard();
+  if (acct && acct.name) { CL.nick = acct.name; refresh(); /* 只先顯示暱稱；登入合併完雲端紀錄前不上傳 */ try { const r = await gasLogin(acct.name, acct.pin); if (!r.ok) { lsSet('tve:acct', ''); lsSet('tvemb:acct', ''); CL.nick = ''; refresh(); } } catch (e) { CL.me = CL.nick = acct.name; CL.pin = acct.pin; CL.err = 'net'; } }
+  await bp;
   if (!CL.nick && !lsGet('tvemb:skiplogin')) { lsSet('tvemb:skiplogin', '1'); askLogin(); }
   setInterval(() => { if (document.visibilityState === 'visible' && (location.hash || '#practice') === '#practice' && !S) gasBoard(); }, 60000);
 })();
@@ -615,7 +634,10 @@ else (async () => {
   strip(); refresh();
   if (CL.nick) push(); else if (CL.can) askNick();
 })();
-function refresh() { const h = (location.hash || '#practice').slice(1); if ((h === 'practice' || h === '') && !S) route(); }
+function refresh() {
+  const h = (location.hash || '#practice').slice(1); if (!((h === 'practice' || h === '') && !S)) return;
+  const b = $app.querySelector('.board'); if (b && $app.querySelector('#go')) { const t = document.createElement('div'); t.innerHTML = boardHtml(); b.replaceWith(t.firstElementChild); fillBoardNames(); } else route();
+}
 
 /* ---------- 老師後台 ---------- */
 let TV = { sel: null, sort: 'wk' };
