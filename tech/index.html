@@ -197,6 +197,7 @@ const isOk = (q, k) => q.a === 'ABCD' || (!!k && k.length === 1 && q.a.includes(
 const ansTxt = q => q.a === 'ABCD' ? '送分' : q.a.split('').map(k => '(' + k + ')').join(' 或 ');
 const KEY = 'tvemd:v1', SUBJ_CODE = 'D', EXAM_MIN = 50, FM_TITLE = '相關重點';
 const TEX = !'DS'.includes(SUBJ_CODE);  /* 數技、商概不以 $ 當數學式分隔（Excel 的 $A$1），改用 \\( \\) */
+const BOARD = !'DS'.includes(SUBJ_CODE);  /* 本週刷題王只計算數學；數技、商概為額外提供，不設排行榜 */
 if (!window.claude && !/claude/i.test(location.hostname)) document.querySelectorAll('.xl').forEach(x => x.hidden = false);
 let D;
 function load() { try { D = JSON.parse(localStorage.getItem(KEY)) } catch (e) { D = null } D = Object.assign({ log: [], wrong: {}, mastered: {}, exams: [], cfg: { units: [], years: [], diffs: [], count: 10, rand: true } }, D || {}); }
@@ -535,6 +536,7 @@ function ranking() {
   return rows.map(r => ({ ...r, acc: r.ok / r.n, score: 50 * r.n / maxN + 50 * r.ok / r.n })).sort((a, b) => b.score - a.score || b.n - a.n);
 }
 function boardHtml() {
+  if (!BOARD) return '';
   const ws = weekStart(), we = ws + 6 * 864e5, md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
   if (!CL.ready) return `<div class="box board"><div class="bh"><h2>本週刷題王</h2><span class="muted">${md(ws)}–${md(we)}</span></div><p class="muted" style="margin:0">${CL.err === 'off' ? '排行榜需要登入 Claude 才能顯示。' : CL.err === 'net' ? '暫時連不上排行榜，請稍後重新整理。' : '排行榜載入中…'}</p></div>`;
   const R = ranking(), mine = R.findIndex(r => r.id === CL.me), my = wkStat(D.log), medal = ['🥇', '🥈', '🥉', '4', '5'];
@@ -551,7 +553,7 @@ function fillBoardNames() {
 function askNick() {
   if (!CL.db) return;
   const d = document.createElement('div'); d.className = 'dlg';
-  d.innerHTML = `<div role="dialog" aria-modal="true"><h2 style="font-size:20px;margin:0 0 8px">設定你的暱稱</h2><p class="muted" style="margin:0 0 10px">建議用「座號＋名字」，老師才認得是你。暱稱、本週題數與答對率會顯示在排行榜；老師可以看到你的完整作答紀錄。</p><input id="nkin" maxlength="16" style="width:100%;font-size:16px;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)" placeholder="例如 05 王小明"><div class="row" style="margin-top:14px"><button class="btn" data-ok>儲存</button><button class="btn ghost" data-no>稍後</button></div></div>`;
+  d.innerHTML = `<div role="dialog" aria-modal="true"><h2 style="font-size:20px;margin:0 0 8px">設定你的暱稱</h2><p class="muted" style="margin:0 0 10px">建議用「座號＋名字」，老師才認得是你。${BOARD ? '暱稱、本週題數與答對率會顯示在排行榜；' : ''}老師可以看到你的完整作答紀錄。</p><input id="nkin" maxlength="16" style="width:100%;font-size:16px;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)" placeholder="例如 05 王小明"><div class="row" style="margin-top:14px"><button class="btn" data-ok>儲存</button><button class="btn ghost" data-no>稍後</button></div></div>`;
   document.body.appendChild(d); const inp = d.querySelector('#nkin'); inp.value = CL.nick; inp.focus();
   const ok = () => { const v = inp.value.normalize('NFKC').trim().slice(0, 16); if (!v) { inp.focus(); return; } CL.nick = v; lsSet('tvemd:nick', v); d.remove(); push(); route(); };
   d.querySelector('[data-ok]').onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) ok(); };
@@ -579,7 +581,7 @@ const decLog = str => String(str || '').split(',').filter(Boolean).map(x => { co
 function gasBody() { const w = wkStat(D.log); return { log: encLog(D.log), wrong: D.wrong, mastered: D.mastered, exams: D.exams.slice(-60), totN: D.log.length, totOK: D.log.filter(l => l.ok).length, wk: wkKey(), wN: w.n, wOK: w.ok }; }
 /* 數學A、B、C 共用同一組帳號（同一網域的 localStorage） */
 function gasAcct() { try { return JSON.parse(localStorage.getItem('tve:acct') || localStorage.getItem('tvemb:acct') || 'null'); } catch (e) { return null; } }
-async function gasBoard() { try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; lsSet(KEY + ':board', JSON.stringify({ wk: wkKey(), rows: CL.board })); } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
+async function gasBoard() { if (!BOARD) return; try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; lsSet(KEY + ':board', JSON.stringify({ wk: wkKey(), rows: CL.board })); } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
 async function gasLogin(name, pin) {
   const r = await gas({ a: 'login', name, pin, data: D.log.length ? gasBody() : null });
   if (!r.ok) return r;
@@ -589,7 +591,7 @@ async function gasLogin(name, pin) {
 }
 function askLogin() {
   const d = document.createElement('div'); d.className = 'dlg';
-  d.innerHTML = `<div role="dialog" aria-modal="true"><h2 style="font-size:20px;margin:0 0 8px">登入，加入排行榜</h2><p class="muted" style="margin:0 0 10px">第一次使用會自動建立帳號。暱稱建議用「座號＋名字」，老師才認得是你；之後換手機或電腦，用同樣的暱稱和密碼登入就能接續紀錄。暱稱、本週題數與答對率會顯示在排行榜，老師可以看到你的完整作答紀錄。</p>
+  d.innerHTML = `<div role="dialog" aria-modal="true"><h2 style="font-size:20px;margin:0 0 8px">${BOARD ? '登入，加入排行榜' : '登入，同步作答紀錄'}</h2><p class="muted" style="margin:0 0 10px">第一次使用會自動建立帳號。暱稱建議用「座號＋名字」，老師才認得是你；之後換手機或電腦，用同樣的暱稱和密碼登入就能接續紀錄。${BOARD ? '暱稱、本週題數與答對率會顯示在排行榜，' : '本科為額外練習，不列入「本週刷題王」排行榜；'}老師可以看到你的完整作答紀錄。</p>
   <label class="muted">暱稱</label><input id="lgn" maxlength="20" autocomplete="off" class="tin" placeholder="例如 05 王小明">
   <label class="muted" style="display:block;margin-top:10px">4 位數密碼</label><input id="lgp" maxlength="4" inputmode="numeric" autocomplete="off" class="tin" placeholder="例如 1234">
   <p id="lge" style="color:var(--red);min-height:1.4em;margin:8px 0 0"></p>
@@ -647,6 +649,7 @@ else (async () => {
   if (CL.nick) push(); else if (CL.can) askNick();
 })();
 function refresh() {
+  if (!BOARD) return;
   const h = (location.hash || '#practice').slice(1); if (!((h === 'practice' || h === '') && !S)) return;
   const b = $app.querySelector('.board'); if (b && $app.querySelector('#go')) { const t = document.createElement('div'); t.innerHTML = boardHtml(); b.replaceWith(t.firstElementChild); fillBoardNames(); } else route();
 }
