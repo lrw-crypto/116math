@@ -45,7 +45,7 @@ nav a.on{background:var(--redsoft);color:var(--red);font-weight:700}
 <header class="top"><div class="topin">
   <div class="brand"><h1>統測數學A 刷題本</h1><p>共同科目數學(A) · 108–115 學年度歷屆試題 190 題（108 課綱範圍）</p></div>
   <div class="card-strip" id="strip" aria-label="最近 25 次作答"></div>
-  <nav id="nav"><a href="#practice">自由練習</a><a href="#exam">整份模擬考</a><a href="#wrong">錯題本</a><a href="#stats">我的紀錄</a><a href="#teacher" id="tlink" hidden>老師後台</a><a href="../" class="xl" hidden>數學B ↗</a><a href="../c/" class="xl" hidden>數學C ↗</a></nav>
+  <nav id="nav"><a href="#practice">自由練習</a><a href="#exam">整份模擬考</a><a href="#wrong">錯題本</a><a href="#stats">我的紀錄</a><a href="#teacher" id="tlink" hidden>老師後台</a><a href="../b/" class="xl" hidden>數學B ↗</a><a href="../c/" class="xl" hidden>數學C ↗</a><a href="../" class="xl" hidden>首頁</a></nav>
 </div></header>
 
 <style>
@@ -192,7 +192,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const tx = s => esc(s).replace(/\n/g, '<br>');
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const isOk = (q, k) => q.a === 'ABCD' || (!!k && q.a === k);
-const KEY = 'tvema:v1', SUBJ_CODE = 'A';
+const KEY = 'tvema:v1', SUBJ_CODE = 'A', EXAM_MIN = 80, FM_TITLE = '用到的公式與由來';
 if (!window.claude && !/claude/i.test(location.hostname)) document.querySelectorAll('.xl').forEach(x => x.hidden = false);
 let D;
 function load() { try { D = JSON.parse(localStorage.getItem(KEY)) } catch (e) { D = null } D = Object.assign({ log: [], wrong: {}, mastered: {}, exams: [], cfg: { units: [], years: [], diffs: [], count: 10, rand: true } }, D || {}); }
@@ -251,7 +251,7 @@ function expHtml(q) {
   <section><h3>解題思路</h3><div class="hint">${tx(q.h)}</div></section>
   ${q.v ? `<section><h3>圖解（逐步動畫）</h3><div class="vis" id="vis"><div class="vfig"></div><div class="vctl"><button data-v="re">⟲ 重來</button><button data-v="pv">上一步</button><button class="pl" data-v="pl">▶ 播放</button><button data-v="nx">下一步</button><span class="vst"></span></div><div class="vcap"></div></div></section>` : ''}
   <section><h3>觀念</h3><div>${tx(e.concept)}</div></section>
-  <section><h3>用到的公式與由來</h3>${(q.fm || []).map(k => { const f = FORM[k]; return f ? `<details class="fm"><summary><b>${esc(f.n)}</b><span class="ff">${tx(f.f)}</span></summary><ol class="why">${f.w.map(w => `<li>${tx(w)}</li>`).join('')}</ol></details>` : ''; }).join('')}</section>
+  ${(q.fm || []).length ? `<section><h3>${FM_TITLE}</h3>${q.fm.map(k => { const f = FORM[k]; return f ? `<details class="fm"><summary><b>${esc(f.n)}</b><span class="ff">${tx(f.f)}</span></summary><ol class="why">${f.w.map(w => `<li>${tx(w)}</li>`).join('')}</ol></details>` : ''; }).join('')}</section>` : ''}
   <section><h3>解題步驟</h3><ol class="steps">${e.steps.map(s => `<li>${tx(s)}</li>`).join('')}</ol></section>
   ${e.pitfall ? `<div class="pit"><b>易錯：</b>${tx(e.pitfall)}</div>` : ''}<p class="note">官方公告答案：${q.a === 'ABCD' ? '送分' : '(' + q.a + ')'}</p></div>`;
 }
@@ -396,12 +396,12 @@ function vDone() {
 let E = null, timer = null;
 function vExamPick() {
   const best = y => { const xs = D.exams.filter(x => x.y === y); return xs.length ? Math.max(...xs.map(x => x.score)) : null; };
-  draw(`<h2 style="font-size:28px">整份模擬考</h2><p class="lead">依官方試卷原順序作答，限時 80 分鐘，滿分 100 分。108–110 學年度已移除舊課綱題，題數少於 25 題，分數依答對比例換算。可在答案卡上跳題、改答，交卷後逐題檢討。</p>
+  draw(`<h2 style="font-size:28px">整份模擬考</h2><p class="lead">依官方試卷原順序作答，限時 ${EXAM_MIN} 分鐘，滿分 100 分。108–110 學年度已移除舊課綱題，題數少於 25 題，分數依答對比例換算。可在答案卡上跳題、改答，交卷後逐題檢討。</p>
   <div class="years">${YEARS.map(y => { const b = best(y); return `<button class="yc" data-y="${y}"><span class="muted">${y} 學年度統測</span><b>數學(A)</b><span class="muted">${b === null ? '尚未作答' : '最高 ' + b + ' 分'}${QS.filter(q => q.y === y).length < 25 ? ' · ' + QS.filter(q => q.y === y).length + ' 題' : ''}</span></button>`; }).join('')}</div>`);
   $app.querySelectorAll('[data-y]').forEach(b => b.onclick = () => startExam(+b.dataset.y));
 }
 function startExam(y) {
-  E = { y, list: QS.filter(q => q.y === y).sort((a, b) => a.n - b.n).map(q => q.id), i: 0, ans: {}, end: Date.now() + 80 * 60000, t0: Date.now(), live: true };
+  E = { y, list: QS.filter(q => q.y === y).sort((a, b) => a.n - b.n).map(q => q.id), i: 0, ans: {}, end: Date.now() + EXAM_MIN * 60000, t0: Date.now(), live: true };
   clearInterval(timer); timer = setInterval(tick, 1000); vExam();
 }
 function tick() {
