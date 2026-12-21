@@ -86,7 +86,7 @@ table.qt th,table.qt td{border:1px solid var(--line);padding:5px 10px;text-align
 table.qt th{background:var(--redsoft);font-weight:500}
 .opts{display:grid;gap:10px;margin:6px 0 0}
 .opts.img{grid-template-columns:repeat(2,minmax(0,1fr))}
-.opt{display:flex;gap:12px;align-items:center;text-align:start;width:100%;border:1.5px solid var(--line);background:none;border-radius:12px;padding:10px 14px;min-height:52px;font-size:16px}
+.opt{display:flex;gap:12px;align-items:center;text-align:start;width:100%;overflow-wrap:anywhere;border:1.5px solid var(--line);background:none;border-radius:12px;padding:10px 14px;min-height:52px;font-size:16px}
 .opt .b{flex:none;display:grid;place-items:center;width:38px;height:22px;border:1.5px solid var(--red);border-radius:50%;color:var(--red);font-size:13px;font-weight:700}
 .opt:hover:not(:disabled){border-color:var(--red)}
 .opt.pick .b{background:var(--ink);border-color:var(--ink);color:var(--paper)}
@@ -149,6 +149,8 @@ textarea{width:100%;min-height:120px;font:14px/1.4 monospace;background:var(--bg
 .vcap{margin-top:8px;padding:8px 12px;border-radius:8px;background:var(--redsoft);font-size:15px;min-height:1.8em}
 .exp ol.steps li{padding:4px 8px;border-radius:8px;transition:background .3s}
 .exp ol.steps li.cur{background:var(--redsoft)}
+.psg{border-left:4px solid var(--line);background:color-mix(in srgb,var(--line) 18%,transparent);border-radius:0 10px 10px 0;padding:8px 12px;margin:6px 0 12px}
+.psgh{font-size:13px;font-weight:700;opacity:.75;margin-bottom:4px}.psgb{line-height:1.75;overflow-wrap:anywhere}.psgb+.psgb,.psg .fig+.psgb,.psg div+.psgb{margin-top:8px}
 .fm{border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:0 12px}
 .fm summary{cursor:pointer;padding:10px 0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;list-style:none}
 .fm summary::-webkit-details-marker{display:none}
@@ -191,8 +193,10 @@ const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tx = s => esc(s).replace(/\n/g, '<br>');
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const isOk = (q, k) => q.a === 'ABCD' || (!!k && q.a === k);
+const isOk = (q, k) => q.a === 'ABCD' || (!!k && k.length === 1 && q.a.includes(k));  /* 官方公告「BC 皆可」時 q.a 為 'BC' */
+const ansTxt = q => q.a === 'ABCD' ? '送分' : q.a.split('').map(k => '(' + k + ')').join(' 或 ');
 const KEY = 'tvemb:v1', SUBJ_CODE = 'B', EXAM_MIN = 80, FM_TITLE = '用到的公式與由來';
+const TEX = !'DS'.includes(SUBJ_CODE);  /* 數技、商概不以 $ 當數學式分隔（Excel 的 $A$1），改用 \\( \\) */
 if (!window.claude && !/claude/i.test(location.hostname)) document.querySelectorAll('.xl').forEach(x => x.hidden = false);
 let D;
 function load() { try { D = JSON.parse(localStorage.getItem(KEY)) } catch (e) { D = null } D = Object.assign({ log: [], wrong: {}, mastered: {}, exams: [], cfg: { units: [], years: [], diffs: [], count: 10, rand: true } }, D || {}); }
@@ -204,7 +208,7 @@ function rec(q, ok, mode) {
   else if (mode === 'wrong' && D.wrong[q.id]) { D.mastered[q.id] = { t, n: D.wrong[q.id].n }; delete D.wrong[q.id]; }
   save();
 }
-function math(el) { if (window.renderMathInElement) try { renderMathInElement(el, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false }); } catch (e) {} }
+function math(el) { if (window.renderMathInElement) try { renderMathInElement(el, { delimiters: TEX ? [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }] : [{ left: '\\(', right: '\\)', display: false }], throwOnError: false }); } catch (e) {} }
 function draw(html) { if (VP) { clearInterval(VP.t); VP = null; } $app.innerHTML = html; math($app); }
 function strip() {
   const last = D.log.slice(-25), cells = [];
@@ -230,7 +234,7 @@ function optsHtml(q, st) {
   const img = q.oi || q.os;
   return `<div class="opts ${img ? 'img' : ''}">` + 'ABCD'.split('').map((k, i) => {
     let c = '';
-    if (st.reveal) { if (isOk(q, k) || q.a.includes(k) && q.a.length === 1) c = 'right'; else if (st.pick === k) c = 'wrong'; }
+    if (st.reveal) { if (isOk(q, k)) c = 'right'; else if (st.pick === k) c = 'wrong'; }
     else if (st.pick === k) c = 'pick';
     const body = q.oi ? `<span class="oimg"><img src="${esc(q.oi[i])}" alt="選項 ${k} 圖形"></span>` : q.os ? `<span class="oimg">${q.os[i]}</span>` : `<span>${tx(q.o[i])}</span>`;
     return `<button class="opt ${c}" data-k="${k}" ${st.lock ? 'disabled' : ''}><span class="b">${k}</span>${body}</button>`;
@@ -240,11 +244,19 @@ const FORM = window.FORM || {};
 const DG = { '易': 'e', '中': 'm', '難': 'h' };
 const dgTag = d => `<span class="dg ${DG[d]}" title="依全國答對率分級">${d}</span>`;
 const pct = v => (Math.round(v * 10) / 10) + '%';
+function psgHtml(q) {
+  if (!q.g) return '';
+  const used = new Set(), fig = f => `<div class="fig"><img src="${esc(f)}" alt="題組附圖" loading="lazy"></div>`;
+  /* 文中可用 {{T}}、{{F0}}、{{F1}}… 指定表格與附圖出現的位置，沒指定的放在最後 */
+  const body = q.g.split(/\{\{(T|F\d)\}\}/).map((p, i) => i % 2 === 0 ? (p.trim() ? `<div class="psgb">${tx(p.trim())}</div>` : '')
+    : (used.add(p), p === 'T' ? (q.gtb ? `<div>${q.gtb}</div>` : '') : (q.gf && q.gf[+p.slice(1)] ? fig(q.gf[+p.slice(1)]) : ''))).join('');
+  return `<div class="psg"><div class="psgh">閱讀下文，回答第 ${q.gr[0]}–${q.gr[1]} 題</div>${body}${(q.gf || []).map((f, i) => used.has('F' + i) ? '' : fig(f)).join('')}${q.gtb && !used.has('T') ? `<div>${q.gtb}</div>` : ''}</div>`;
+}
 function expHtml(q) {
   const e = q.e;
   const st = q.st; let nat = '';
-  if (st && q.a !== 'ABCD') { const wrong = 'ABCD'.split('').filter(k => k !== q.a).sort((a, b) => st.T['ABCD'.indexOf(b)] - st.T['ABCD'.indexOf(a)])[0], wv = st.T['ABCD'.indexOf(wrong)];
-    nat = `<section><h3>全國考生作答情形（${q.y} 學年度統測）</h3><div class="nat">${'ABCD'.split('').map((k, i) => `<div class="nr ${k === q.a ? 'ok' : k === wrong ? 'wr' : ''}"><b>(${k})</b><span class="tr"><i style="width:${st.T[i]}%"></i></span><span>${pct(st.T[i])}</span></div>`).join('')}</div>
+  if (st && q.a !== 'ABCD') { const wrong = 'ABCD'.split('').filter(k => !q.a.includes(k)).sort((a, b) => st.T['ABCD'.indexOf(b)] - st.T['ABCD'.indexOf(a)])[0], wv = st.T['ABCD'.indexOf(wrong)];
+    nat = `<section><h3>全國考生作答情形（${q.y} 學年度統測）</h3><div class="nat">${'ABCD'.split('').map((k, i) => `<div class="nr ${q.a.includes(k) ? 'ok' : k === wrong ? 'wr' : ''}"><b>(${k})</b><span class="tr"><i style="width:${st.T[i]}%"></i></span><span>${pct(st.T[i])}</span></div>`).join('')}</div>
     <p class="note">答對率 ${pct(st.P)}（高分組 ${pct(st.Ph)}、低分組 ${pct(st.Pl)}），鑑別度 ${(st.D / 100).toFixed(2)}。${wv >= 20 ? `最多人誤選 (${wrong})，占 ${pct(wv)}${q.e.pitfall ? '，看看下面的「易錯」' : ''}。` : ''}</p></section>`; }
   else if (st) nat = `<section><h3>全國考生作答情形</h3><p class="note">本題官方送分，全體考生皆得分。</p></section>`;
   return `<div class="exp">${nat}
@@ -253,7 +265,7 @@ function expHtml(q) {
   <section><h3>觀念</h3><div>${tx(e.concept)}</div></section>
   ${(q.fm || []).length ? `<section><h3>${FM_TITLE}</h3>${q.fm.map(k => { const f = FORM[k]; return f ? `<details class="fm"><summary><b>${esc(f.n)}</b><span class="ff">${tx(f.f)}</span></summary><ol class="why">${f.w.map(w => `<li>${tx(w)}</li>`).join('')}</ol></details>` : ''; }).join('')}</section>` : ''}
   <section><h3>解題步驟</h3><ol class="steps">${e.steps.map(s => `<li>${tx(s)}</li>`).join('')}</ol></section>
-  ${e.pitfall ? `<div class="pit"><b>易錯：</b>${tx(e.pitfall)}</div>` : ''}<p class="note">官方公告答案：${q.a === 'ABCD' ? '送分' : '(' + q.a + ')'}</p></div>`;
+  ${e.pitfall ? `<div class="pit"><b>易錯：</b>${tx(e.pitfall)}</div>` : ''}<p class="note">官方公告答案：${ansTxt(q)}${q.a.length > 1 && q.a !== 'ABCD' ? '（皆給分）' : ''}</p></div>`;
 }
 function qHead(q, label) {
   return `<div class="qh"><span class="qn">${label}</span>${dgTag(q.d)}${q.st ? `<span class="tag">全國答對率 ${pct(q.st.P)}</span>` : ''}<span class="tag">${q.y} 學年度 第 ${q.n} 題</span><span class="tag">${esc(UNITS[q.u])}</span><span class="tag">${esc(q.t)}</span></div>`;
@@ -327,7 +339,7 @@ function initVis(q) {
   show(reduce ? n : 0); if (!reduce) play();
 }
 function qCard(q, label, st) {
-  return `<article class="q">${qHead(q, label)}<div class="stem">${tx(q.s)}</div>${figHtml(q)}${q.note ? `<p class="note">${tx(q.note)}</p>` : ''}${optsHtml(q, st)}${st.verdict || ''}${st.reveal && st.exp ? expHtml(q) : ''}</article>`;
+  return `<article class="q">${qHead(q, label)}${psgHtml(q)}<div class="stem">${tx(q.s)}</div>${figHtml(q)}${q.note ? `<p class="note">${tx(q.note)}</p>` : ''}${optsHtml(q, st)}${st.verdict || ''}${st.reveal && st.exp ? expHtml(q) : ''}</article>`;
 }
 
 /* 換題、作答後的捲動位置 */
@@ -371,7 +383,7 @@ let S = null;
 function run(list, mode) { S = { list: list.map(q => q.id), i: 0, mode, ans: {}, right: 0 }; vRun(); }
 function vRun(how = 'top') {
   const q = BY[S.list[S.i]], a = S.ans[q.id], done = !!a;
-  const verdict = done ? `<div class="verdict ${isOk(q, a) ? 'ok' : 'no'}">${isOk(q, a) ? '答對了！' : `答錯了，正確答案是 (${q.a === 'ABCD' ? '送分' : q.a})`}</div>` : '';
+  const verdict = done ? `<div class="verdict ${isOk(q, a) ? 'ok' : 'no'}">${isOk(q, a) ? '答對了！' : `答錯了，正確答案是 ${ansTxt(q)}`}</div>` : '';
   const sheet = S.list.map((id, i) => { const x = S.ans[id]; return `<button data-j="${i}" class="${i === S.i ? 'cur' : ''} ${x ? (isOk(BY[id], x) ? 'r' : 'w') : ''}" aria-label="第 ${i + 1} 題">${i + 1}<i></i></button>`; }).join('');
   draw(`<div class="qwrap"><div>${qCard(q, `${S.i + 1} / ${S.list.length}`, { pick: a, reveal: done, lock: done, verdict, exp: true })}
   <div class="nav2"><button class="btn ghost" id="pv" ${S.i ? '' : 'disabled'}>上一題</button>${S.i < S.list.length - 1 ? `<button class="btn" id="nx">下一題</button>` : `<button class="btn" id="fin">結束並看結果</button>`}</div></div>
@@ -396,7 +408,7 @@ function vDone() {
 let E = null, timer = null;
 function vExamPick() {
   const best = y => { const xs = D.exams.filter(x => x.y === y); return xs.length ? Math.max(...xs.map(x => x.score)) : null; };
-  draw(`<h2 style="font-size:28px">整份模擬考</h2><p class="lead">依官方試卷原順序作答，限時 ${EXAM_MIN} 分鐘，滿分 100 分。108–110 學年度已移除舊課綱題，題數少於 25 題，分數依答對比例換算。可在答案卡上跳題、改答，交卷後逐題檢討。</p>
+  draw(`<h2 style="font-size:28px">整份模擬考</h2><p class="lead">依官方試卷原順序作答，限時 ${EXAM_MIN} 分鐘，滿分 100 分。${(sh => sh.length ? sh.join('、') + ' 學年度已移除舊課綱題，題數少於 25 題，分數依答對比例換算。' : '')(YEARS.filter(y => QS.filter(q => q.y === y).length < 25))}可在答案卡上跳題、改答，交卷後逐題檢討。</p>
   <div class="years">${YEARS.map(y => { const b = best(y); return `<button class="yc" data-y="${y}"><span class="muted">${y} 學年度統測</span><b>數學(B)</b><span class="muted">${b === null ? '尚未作答' : '最高 ' + b + ' 分'}${QS.filter(q => q.y === y).length < 25 ? ' · ' + QS.filter(q => q.y === y).length + ' 題' : ''}</span></button>`; }).join('')}</div>`);
   $app.querySelectorAll('[data-y]').forEach(b => b.onclick = () => startExam(+b.dataset.y));
 }
@@ -436,7 +448,7 @@ function submit() {
 }
 function vReview() {
   const q = BY[E.list[E.i]], k = E.ans[q.id];
-  const verdict = `<div class="verdict ${isOk(q, k) ? 'ok' : 'no'}">${k ? (isOk(q, k) ? '答對' : `你選 (${k})，正確答案 (${q.a === 'ABCD' ? '送分' : q.a})`) : (q.a === 'ABCD' ? '未作答（本題官方送分，照樣得分）' : `未作答，正確答案 (${q.a})`)}</div>`;
+  const verdict = `<div class="verdict ${isOk(q, k) ? 'ok' : 'no'}">${k ? (isOk(q, k) ? '答對' : `你選 (${k})，正確答案 ${ansTxt(q)}`) : (q.a === 'ABCD' ? '未作答（本題官方送分，照樣得分）' : `未作答，正確答案 ${ansTxt(q)}`)}</div>`;
   const sheet = E.list.map((id, i) => `<button data-j="${i}" class="${i === E.i ? 'cur' : ''} ${isOk(BY[id], E.ans[id]) ? 'r' : 'w'}">${i + 1}<i></i></button>`).join('');
   draw(`<div class="qwrap"><div>${qCard(q, '第 ' + q.n + ' 題', { pick: k, reveal: true, lock: true, verdict, exp: true })}
   <div class="nav2"><button class="btn ghost" id="pv" ${E.i ? '' : 'disabled'}>上一題</button><button class="btn" id="nx" ${E.i < E.list.length - 1 ? '' : 'disabled'}>下一題</button></div></div>
