@@ -78,14 +78,16 @@ main{max-width:1100px;margin:0 auto;padding:24px max(4vw,16px) 64px}
 .stem{font-size:17px;margin:0 0 14px;overflow-wrap:anywhere}
 .stem .katex-display{overflow-x:auto;overflow-y:hidden}
 .fig{background:#fff;border-radius:10px;padding:10px;margin:0 0 14px;text-align:center;border:1px solid var(--line)}
+.fighint{font-size:12px;color:#777;margin-top:6px}
 .fig img{max-width:100%;max-height:360px;height:auto}
 .fig svg{max-width:360px;width:100%}
 .tcap{font-size:14px;color:var(--sub);margin:4px 0}
 table.qt{border-collapse:collapse;margin:0 0 10px;font-size:15px;white-space:nowrap}
 table.qt th,table.qt td{border:1px solid var(--line);padding:5px 10px;text-align:center}
 table.qt th{background:var(--redsoft);font-weight:500}
+table.qt.wrap{white-space:normal;font-size:14.5px;width:100%}table.qt.wrap td,table.qt.wrap th{text-align:left;vertical-align:top;line-height:1.55;padding:5px 8px}table.qt.ad{table-layout:fixed}table.qt.ad td,table.qt.ad th{width:50%;overflow-wrap:anywhere}table.qt.tt{font-size:12.5px}table.qt.tt th,table.qt.tt td{padding:4px 5px}table.qt.tt th{white-space:normal;min-width:3.6em}
 .opts{display:grid;gap:10px;margin:6px 0 0}
-.opts.img{grid-template-columns:repeat(2,minmax(0,1fr))}
+.opts.img{grid-template-columns:repeat(2,minmax(0,1fr))}.opts.img.one{grid-template-columns:minmax(0,1fr)}.opts.img.one .oimg img{max-height:240px}
 .opt{display:flex;gap:12px;align-items:center;text-align:start;width:100%;overflow-wrap:anywhere;border:1.5px solid var(--line);background:none;border-radius:12px;padding:10px 14px;min-height:52px;font-size:16px}
 .opt .b{flex:none;display:grid;place-items:center;width:38px;height:22px;border:1.5px solid var(--red);border-radius:50%;color:var(--red);font-size:13px;font-weight:700}
 .opt:hover:not(:disabled){border-color:var(--red)}
@@ -150,6 +152,11 @@ textarea{width:100%;min-height:120px;font:14px/1.4 monospace;background:var(--bg
 .exp ol.steps li{padding:4px 8px;border-radius:8px;transition:background .3s}
 .exp ol.steps li.cur{background:var(--redsoft)}
 .psg{border-left:4px solid var(--line);background:color-mix(in srgb,var(--line) 18%,transparent);border-radius:0 10px 10px 0;padding:8px 12px;margin:6px 0 12px}
+.blk{display:inline-block;min-width:3.2em;border-bottom:1.5px solid currentColor;text-align:center;font-weight:700;font-size:.85em;line-height:1.3;margin:0 2px}
+.blk.cur{color:var(--red);border-bottom-color:var(--red);background:var(--redsoft);border-radius:3px 3px 0 0}
+.bl{display:inline-block;width:4.5em;border-bottom:1.5px solid currentColor;margin:0 3px;vertical-align:baseline}
+.voc{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 18px;margin:0;font-size:15px}.voc div{display:flex;gap:8px;align-items:baseline;padding:3px 0;border-bottom:1px dashed var(--line)}.voc b{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:16.5px}
+details.gt{border:1px solid var(--line);border-radius:10px;padding:0 12px}details.gt summary{cursor:pointer;padding:9px 0;font-weight:700;list-style:none}details.gt summary::-webkit-details-marker{display:none}details.gt summary::before{content:"＋ ";color:var(--red)}details.gt[open] summary::before{content:"－ "}details.gt>div{padding:0 0 10px;line-height:1.85}
 .psgh{font-size:13px;font-weight:700;opacity:.75;margin-bottom:4px}.psgb{line-height:1.75;overflow-wrap:anywhere}.psgb+.psgb,.psg .fig+.psgb,.psg div+.psgb{margin-top:8px}
 .fm{border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:0 12px}
 .fm summary{cursor:pointer;padding:10px 0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;list-style:none}
@@ -187,17 +194,21 @@ table.vg td.hi{background:light-dark(#fff3d6,#3a2f12)}table.vg td.ok{background:
 <script>
 {
 const QS = window.QUESTIONS || [], UNITS = window.UNITS || [];
+/* 題組的短文、全文中譯、表格與附圖只存一份（window.GROUPS），載入時接回同組每一題 */
+if (window.GROUPS) QS.forEach(q => { if (q.gk && GROUPS[q.gk]) Object.assign(q, GROUPS[q.gk]); });
 const BY = Object.fromEntries(QS.map(q => [q.id, q]));
 const YEARS = [...new Set(QS.map(q => q.y))].sort((a, b) => b - a);
 const $app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const tx = s => esc(s).replace(/\n/g, '<br>');
+const tx = s => { const h = esc(s).replace(/\n/g, '<br>');  /* 英文：[u]底線[/u]、[b]粗體[/b]、[[22]] 綜合測驗空格編號、___ 空格 */
+  return SUBJ_CODE !== 'N' ? h : h.replace(/\[u\]/g, '<u>').replace(/\[\/u\]/g, '</u>').replace(/\[b\]/g, '<b>').replace(/\[\/b\]/g, '</b>')
+    .replace(/\[\[(\d+)\]\]/g, '<span class="blk">$1</span>').replace(/_{3,}/g, '<span class="bl" aria-label="空格"></span>'); };
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const isOk = (q, k) => q.a === 'ABCD' || (!!k && k.length === 1 && q.a.includes(k));  /* 官方公告「BC 皆可」時 q.a 為 'BC' */
 const ansTxt = q => q.a === 'ABCD' ? '送分' : q.a.split('').map(k => '(' + k + ')').join(' 或 ');
 const KEY = 'tvems:v1', SUBJ_CODE = 'S', EXAM_MIN = 50, FM_TITLE = '相關重點';
-const TEX = 'BCA'.includes(SUBJ_CODE);  /* 只有數學以 $ 當數學式分隔；數技（Excel 的 $A$1）、商概、會計（金額 $）、經濟改用 \\( \\) */
-const BOARD = 'BCA'.includes(SUBJ_CODE);  /* 本週刷題王只計算數學；數技、商概、會計、經濟為額外提供，不設排行榜 */
+const TEX = 'BCA'.includes(SUBJ_CODE);  /* 只有數學以 $ 當數學式分隔；數技（Excel 的 $A$1）、商概、會計（金額 $）、經濟、英文改用 \\( \\) */
+const BOARD = 'BCA'.includes(SUBJ_CODE);  /* 本週刷題王只計算數學；數技、商概、會計、經濟、英文為額外提供，不設排行榜 */
 if (!window.claude && !/claude/i.test(location.hostname)) document.querySelectorAll('.xl').forEach(x => x.hidden = false);
 let D;
 function load() { try { D = JSON.parse(localStorage.getItem(KEY)) } catch (e) { D = null } D = Object.assign({ log: [], wrong: {}, mastered: {}, exams: [], cfg: { units: [], years: [], diffs: [], count: 10, rand: true } }, D || {}); }
@@ -233,7 +244,7 @@ function figHtml(q) {
 }
 function optsHtml(q, st) {
   const img = q.oi || q.os;
-  return `<div class="opts ${img ? 'img' : ''}">` + 'ABCD'.split('').map((k, i) => {
+  return `<div class="opts ${img ? 'img' : ''}${img && SUBJ_CODE === 'N' ? ' one' : ''}">` + 'ABCD'.split('').map((k, i) => {
     let c = '';
     if (st.reveal) { if (isOk(q, k)) c = 'right'; else if (st.pick === k) c = 'wrong'; }
     else if (st.pick === k) c = 'pick';
@@ -247,9 +258,12 @@ const dgTag = d => `<span class="dg ${DG[d]}" title="依全國答對率分級">$
 const pct = v => (Math.round(v * 10) / 10) + '%';
 function psgHtml(q) {
   if (!q.g) return '';
-  const used = new Set(), fig = f => `<div class="fig"><img src="${esc(f)}" alt="題組附圖" loading="lazy"></div>`;
+  const used = new Set(), fig = f => SUBJ_CODE === 'N'   /* 英文的公告、信件、圖表字較小：點圖開啟原尺寸，可放大閱讀 */
+    ? `<div class="fig"><a href="${esc(f)}" target="_blank" rel="noopener"><img src="${esc(f)}" alt="題組附圖" loading="lazy"></a><div class="fighint">點圖片可開啟原尺寸放大閱讀</div></div>`
+    : `<div class="fig"><img src="${esc(f)}" alt="題組附圖" loading="lazy"></div>`;
   /* 文中可用 {{T}}、{{F0}}、{{F1}}… 指定表格與附圖出現的位置，沒指定的放在最後 */
-  const body = q.g.split(/\{\{(T|F\d)\}\}/).map((p, i) => i % 2 === 0 ? (p.trim() ? `<div class="psgb">${tx(p.trim())}</div>` : '')
+  const cut = p => SUBJ_CODE === 'N' ? p.replace(/^[\r\n ]+|\s+$/g, '') : p.trim();  /* 英文保留段首的全形空白縮排 */
+  const body = q.g.split(/\{\{(T|F\d)\}\}/).map((p, i) => i % 2 === 0 ? (cut(p) ? `<div class="psgb">${tx(cut(p)).replace(`<span class="blk">${q.n}</span>`, `<span class="blk cur">${q.n}</span>`)}</div>` : '')
     : (used.add(p), p === 'T' ? (q.gtb ? `<div>${q.gtb}</div>` : '') : (q.gf && q.gf[+p.slice(1)] ? fig(q.gf[+p.slice(1)]) : ''))).join('');
   return `<div class="psg"><div class="psgh">閱讀下文，回答第 ${q.gr[0] === q.gr[1] ? q.gr[0] : q.gr[0] + '–' + q.gr[1]} 題</div>${body}${(q.gf || []).map((f, i) => used.has('F' + i) ? '' : fig(f)).join('')}${q.gtb && !used.has('T') ? `<div>${q.gtb}</div>` : ''}</div>`;
 }
@@ -266,7 +280,10 @@ function expHtml(q) {
   <section><h3>觀念</h3><div>${tx(e.concept)}</div></section>
   ${(q.fm || []).length ? `<section><h3>${FM_TITLE}</h3>${q.fm.map(k => { const f = FORM[k]; return f ? `<details class="fm"><summary><b>${esc(f.n)}</b><span class="ff">${tx(f.f)}</span></summary><ol class="why">${f.w.map(w => `<li>${tx(w)}</li>`).join('')}</ol></details>` : ''; }).join('')}</section>` : ''}
   <section><h3>解題步驟</h3><ol class="steps">${e.steps.map(s => `<li>${tx(s)}</li>`).join('')}</ol></section>
-  ${e.pitfall ? `<div class="pit"><b>易錯：</b>${tx(e.pitfall)}</div>` : ''}<p class="note">官方公告答案：${ansTxt(q)}${q.a.length > 1 && q.a !== 'ABCD' ? '（皆給分）' : ''}</p></div>`;
+  ${e.pitfall ? `<div class="pit"><b>易錯：</b>${tx(e.pitfall)}</div>` : ''}
+  ${q.gt ? `<section><h3>全文中譯</h3><details class="gt"><summary>第 ${q.gr[0]}–${q.gr[1]} 題短文的中文翻譯</summary><div>${tx(q.gt)}</div></details></section>` : ''}
+  ${q.w && q.w.length ? `<section><h3>單字</h3><div class="voc">${q.w.map(([a, b]) => `<div><b lang="en">${esc(a)}</b><span>${esc(b)}</span></div>`).join('')}</div></section>` : ''}
+  ${q.x ? `<section><h3>補充</h3><div>${tx(q.x)}</div></section>` : ''}<p class="note">官方公告答案：${ansTxt(q)}${q.a.length > 1 && q.a !== 'ABCD' ? '（皆給分）' : ''}</p></div>`;
 }
 function qHead(q, label) {
   return `<div class="qh"><span class="qn">${label}</span>${dgTag(q.d)}${q.st ? `<span class="tag">全國答對率 ${pct(q.st.P)}</span>` : ''}<span class="tag">${q.y} 學年度 第 ${q.n} 題</span><span class="tag">${esc(UNITS[q.u])}</span><span class="tag">${esc(q.t)}</span></div>`;
