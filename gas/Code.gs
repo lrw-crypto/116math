@@ -1,15 +1,15 @@
 /**
- * 統測刷題本（數學A／B／C、數技、商概、會計、經濟）：雲端服務（Google Apps Script）
+ * 統測刷題本（數學A／B／C、英文、數技、商概、會計、經濟）：雲端服務（Google Apps Script）
  *
  * 部署方式見 gas/README.md。
- * 指令（POST，內容為 JSON 文字；s 為科目代碼 "A"、"B"、"C"、"D"（數技）、"S"（商概）、"K"（會計）或 "E"（經濟），省略時為 "B"）：
+ * 指令（POST，內容為 JSON 文字；s 為科目代碼 "A"、"B"、"C"、"D"（數技）、"S"（商概）、"K"（會計）、"E"（經濟）或 "N"（英文），省略時為 "B"）：
  *   {a:"login", s, name, pin, data?}  登入；帳號不存在時自動建立。回傳 {ok, data}
  *   {a:"save",  s, name, pin, data}   儲存作答紀錄
  *   {a:"board", s, wk}                取得該週（週一日期 yyyy-mm-dd）排行榜資料
  *   {a:"admin", s, key}               老師後台：取得全部學生資料（key = 指令碼屬性 ADMIN_KEY）
  *
  * 帳號（暱稱＋密碼）各科共用，存在「數學B」工作表；
- * 數學B 的作答紀錄也在「數學B」，其他科分別在「數學C」「數學A」「數技」「商概」「會計」「經濟」工作表。
+ * 數學B 的作答紀錄也在「數學B」，其他科分別在「數學C」「數學A」「數技」「商概」「會計」「經濟」「英文」工作表。
  * 工作表的標題列、時間都以繁體中文、台灣時間呈現；程式依欄位位置讀寫，不依標題文字。
  */
 const SHEET = '數學B', OLD_SHEET = 'students';
@@ -17,7 +17,7 @@ const COLS = ['name', 'salt', 'hash', 'fails', 'lockUntil', 'created', 'updated'
 const C = Object.fromEntries(COLS.map((c, i) => [c, i + 1]));
 const MAX_CELL = 49000;
 const DCOLS = ['updated', 'totN', 'totOK', 'wk', 'wN', 'wOK', 'log', 'extra'];
-const SUBJ_SHEET = { C: '數學C', A: '數學A', D: '數技', S: '商概', K: '會計', E: '經濟' }, OLD_SUBJ_SHEET = { C: 'students_C' };
+const SUBJ_SHEET = { C: '數學C', A: '數學A', D: '數技', S: '商概', K: '會計', E: '經濟', N: '英文' }, OLD_SUBJ_SHEET = { C: 'students_C' };
 /** 標題列（繁體中文） */
 const LABEL = { name: '暱稱', salt: '鹽值（系統用）', hash: '密碼雜湊（系統用）', fails: '密碼連續錯誤次數', lockUntil: '鎖定到', created: '建立時間',
   updated: '最後作答時間', totN: '總題數', totOK: '總答對題數', wk: '本週（週一日期）', wN: '本週題數', wOK: '本週答對題數',
@@ -43,7 +43,7 @@ function getSheet(name, oldName, cols) {
   return s;
 }
 
-function doGet() { return out({ ok: true, msg: '統測刷題本（數學A／B／C、數技、商概、會計、經濟）雲端服務運作中' }); }
+function doGet() { return out({ ok: true, msg: '統測刷題本（數學A／B／C、英文、數技、商概、會計、經濟）雲端服務運作中' }); }
 
 function doPost(e) {
   let req;
