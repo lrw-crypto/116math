@@ -168,7 +168,7 @@ table.vg th{color:var(--sub);font-weight:500}
 table.vg td.hi{background:light-dark(#fff3d6,#3a2f12)}table.vg td.ok{background:var(--ok);color:#fff;font-weight:700}
 .vgcap{text-align:center;font-size:13px;color:var(--sub);margin-top:6px}
 .nat{display:grid;gap:4px;max-width:520px}.nr{display:grid;grid-template-columns:2.6em minmax(0,1fr) 4.2em;gap:8px;align-items:center;font-size:15px}.nr .tr{height:14px;background:var(--line);border-radius:7px;overflow:hidden}.nr .tr i{display:block;height:100%;background:var(--sub)}.nr.ok .tr i{background:var(--ok)}.nr.ok b{color:var(--ok)}.nr.wr .tr i{background:var(--red)}.nr.wr b{color:var(--red)}.nr span:last-child{text-align:right;font-variant-numeric:tabular-nums}
-.board{border-color:var(--red);border-width:1.5px}.bh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:8px}.bh h2{margin:0;font-size:22px}
+.board{border-color:var(--red);border-width:1.5px}.acctbox{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.acctbox .muted{flex-basis:100%;font-size:14px}.bh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:8px}.bh h2{margin:0;font-size:22px}
 .top5{list-style:none;margin:0;padding:0;display:grid;gap:6px}.top5 li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:light-dark(#faf7f2,#1f2328)}.top5 li.me{outline:2px solid var(--red)}.top5 .rk{font-size:20px;text-align:center;font-weight:900;color:var(--sub)}.top5 .nk{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top5 .sc{font-family:"Noto Serif TC",serif;font-weight:900;color:var(--red)}
 @media(max-width:600px){.top5 li{grid-template-columns:2em minmax(0,1fr) auto}.top5 li .muted{grid-column:2/-1;font-size:13px}}
 .mine{margin-top:10px;font-size:15px}
@@ -196,8 +196,8 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { c
 const isOk = (q, k) => q.a === 'ABCD' || (!!k && k.length === 1 && q.a.includes(k));  /* 官方公告「BC 皆可」時 q.a 為 'BC' */
 const ansTxt = q => q.a === 'ABCD' ? '送分' : q.a.split('').map(k => '(' + k + ')').join(' 或 ');
 const KEY = 'tvema:v1', SUBJ_CODE = 'A', EXAM_MIN = 80, FM_TITLE = '用到的公式與由來';
-const TEX = !'DS'.includes(SUBJ_CODE);  /* 數技、商概不以 $ 當數學式分隔（Excel 的 $A$1），改用 \\( \\) */
-const BOARD = !'DS'.includes(SUBJ_CODE);  /* 本週刷題王只計算數學；數技、商概為額外提供，不設排行榜 */
+const TEX = 'BCA'.includes(SUBJ_CODE);  /* 只有數學以 $ 當數學式分隔；數技（Excel 的 $A$1）、商概、會計（金額 $）、經濟改用 \\( \\) */
+const BOARD = 'BCA'.includes(SUBJ_CODE);  /* 本週刷題王只計算數學；數技、商概、會計、經濟為額外提供，不設排行榜 */
 if (!window.claude && !/claude/i.test(location.hostname)) document.querySelectorAll('.xl').forEach(x => x.hidden = false);
 let D;
 function load() { try { D = JSON.parse(localStorage.getItem(KEY)) } catch (e) { D = null } D = Object.assign({ log: [], wrong: {}, mastered: {}, exams: [], cfg: { units: [], years: [], diffs: [], count: 10, rand: true } }, D || {}); }
@@ -251,7 +251,7 @@ function psgHtml(q) {
   /* 文中可用 {{T}}、{{F0}}、{{F1}}… 指定表格與附圖出現的位置，沒指定的放在最後 */
   const body = q.g.split(/\{\{(T|F\d)\}\}/).map((p, i) => i % 2 === 0 ? (p.trim() ? `<div class="psgb">${tx(p.trim())}</div>` : '')
     : (used.add(p), p === 'T' ? (q.gtb ? `<div>${q.gtb}</div>` : '') : (q.gf && q.gf[+p.slice(1)] ? fig(q.gf[+p.slice(1)]) : ''))).join('');
-  return `<div class="psg"><div class="psgh">閱讀下文，回答第 ${q.gr[0]}–${q.gr[1]} 題</div>${body}${(q.gf || []).map((f, i) => used.has('F' + i) ? '' : fig(f)).join('')}${q.gtb && !used.has('T') ? `<div>${q.gtb}</div>` : ''}</div>`;
+  return `<div class="psg"><div class="psgh">閱讀下文，回答第 ${q.gr[0] === q.gr[1] ? q.gr[0] : q.gr[0] + '–' + q.gr[1]} 題</div>${body}${(q.gf || []).map((f, i) => used.has('F' + i) ? '' : fig(f)).join('')}${q.gtb && !used.has('T') ? `<div>${q.gtb}</div>` : ''}</div>`;
 }
 function expHtml(q) {
   const e = q.e;
@@ -535,8 +535,13 @@ function ranking() {
   const wk = wkKey(), rows = CL.board.filter(b => b.wk === wk && b.n >= MIN_N), maxN = Math.max(1, ...rows.map(r => r.n));
   return rows.map(r => ({ ...r, acc: r.ok / r.n, score: 50 * r.n / maxN + 50 * r.ok / r.n })).sort((a, b) => b.score - a.score || b.n - a.n);
 }
+/* 數學以外的科目不設排行榜，改顯示帳號狀態（登入／登出入口） */
+function acctHtml() {
+  if (CL.mode !== 'gas') return '';
+  return `<div class="box acctbox">${CL.nick ? `<span>已登入：<b class="mynk"></b>。作答紀錄自動同步到雲端，換手機或電腦用同一組暱稱與密碼登入就能接續。</span><a href="#" id="lgout">登出</a>` : `<span>尚未登入。登入後作答紀錄會同步到雲端（各科共用同一組帳號），換裝置也能接續，老師也看得到你的練習情形。</span><button class="btn ghost" id="setnk">登入</button>`}<span class="muted">本科為額外練習，不列入「本週刷題王」排行榜。</span></div>`;
+}
 function boardHtml() {
-  if (!BOARD) return '';
+  if (!BOARD) return acctHtml();
   const ws = weekStart(), we = ws + 6 * 864e5, md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
   if (!CL.ready) return `<div class="box board"><div class="bh"><h2>本週刷題王</h2><span class="muted">${md(ws)}–${md(we)}</span></div><p class="muted" style="margin:0">${CL.err === 'off' ? '排行榜需要登入 Claude 才能顯示。' : CL.err === 'net' ? '暫時連不上排行榜，請稍後重新整理。' : '排行榜載入中…'}</p></div>`;
   const R = ranking(), mine = R.findIndex(r => r.id === CL.me), my = wkStat(D.log), medal = ['🥇', '🥈', '🥉', '4', '5'];
@@ -651,7 +656,7 @@ else (async () => {
 function refresh() {
   if (!BOARD) return;
   const h = (location.hash || '#practice').slice(1); if (!((h === 'practice' || h === '') && !S)) return;
-  const b = $app.querySelector('.board'); if (b && $app.querySelector('#go')) { const t = document.createElement('div'); t.innerHTML = boardHtml(); b.replaceWith(t.firstElementChild); fillBoardNames(); } else route();
+  const b = $app.querySelector('.board, .acctbox'); if (b && $app.querySelector('#go')) { const t = document.createElement('div'); t.innerHTML = boardHtml(); b.replaceWith(t.firstElementChild); fillBoardNames(); } else route();
 }
 
 /* ---------- 老師後台 ---------- */
