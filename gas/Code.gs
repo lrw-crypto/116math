@@ -17,7 +17,7 @@ const COLS = ['name', 'salt', 'hash', 'fails', 'lockUntil', 'created', 'updated'
 const C = Object.fromEntries(COLS.map((c, i) => [c, i + 1]));
 const MAX_CELL = 49000;
 const DCOLS = ['updated', 'totN', 'totOK', 'wk', 'wN', 'wOK', 'log', 'extra'];
-const SUBJ_SHEET = { C: '數學C', A: '數學A', D: '數技', S: '商概', K: '會計', E: '經濟', N: '英文' }, OLD_SUBJ_SHEET = { C: 'students_C' };
+const SUBJ_SHEET = { C: '數學C', A: '數學A', D: '數技', S: '商概', K: '會計', E: '經濟', N: '英文', W: '國文' }, OLD_SUBJ_SHEET = { C: 'students_C' };
 /** 標題列（繁體中文） */
 const LABEL = { name: '暱稱', salt: '鹽值（系統用）', hash: '密碼雜湊（系統用）', fails: '密碼連續錯誤次數', lockUntil: '鎖定到', created: '建立時間',
   updated: '最後作答時間', totN: '總題數', totOK: '總答對題數', wk: '本週（週一日期）', wN: '本週題數', wOK: '本週答對題數',
