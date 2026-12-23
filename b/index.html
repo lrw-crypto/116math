@@ -45,7 +45,7 @@ nav a.on{background:var(--redsoft);color:var(--red);font-weight:700}
 <header class="top"><div class="topin">
   <div class="brand"><h1>統測數學B 刷題本</h1><p>商業與管理群 · 108–115 學年度歷屆試題 187 題（108 課綱範圍）</p></div>
   <div class="card-strip" id="strip" aria-label="最近 25 次作答"></div>
-  <nav id="nav"><a href="#practice">自由練習</a><a href="#exam">整份模擬考</a><a href="#wrong">錯題本</a><a href="#stats">我的紀錄</a><a href="#teacher" id="tlink" hidden>老師後台</a><a href="../c/" class="xl" hidden>數學C ↗</a><a href="../a/" class="xl" hidden>數學A ↗</a><a href="../" class="xl" hidden>首頁</a></nav>
+  <nav id="nav"><a href="#practice">自由練習</a><a href="#exam">歷屆考題</a><a href="#wrong">錯題本</a><a href="#stats">我的紀錄</a><a href="#teacher" id="tlink" hidden>老師後台</a><a href="../c/" class="xl" hidden>數學C ↗</a><a href="../a/" class="xl" hidden>數學A ↗</a><a href="../" class="xl" hidden>首頁</a></nav>
 </div></header>
 
 <style>
@@ -460,11 +460,11 @@ function vDone() {
   $app.querySelector('#same').onclick = () => run(shuffle(S.list.map(id => BY[id])), S.mode);
 }
 
-/* ---------- 整份模擬考 ---------- */
+/* ---------- 歷屆考題 ---------- */
 let E = null, timer = null;
 function vExamPick() {
   const best = y => { const xs = D.exams.filter(x => x.y === y); return xs.length ? Math.max(...xs.map(x => x.score)) : null; };
-  draw(`<h2 style="font-size:28px">整份模擬考</h2><p class="lead">依官方試卷原順序作答，限時 ${EXAM_MIN} 分鐘，滿分 100 分。${(sh => sh.length ? sh.join('、') + ' 學年度已移除舊課綱題，題數少於 25 題，分數依答對比例換算。' : '')(YEARS.filter(y => QS.filter(q => q.y === y).length < 25))}可在答案卡上跳題、改答，交卷後逐題檢討。</p>
+  draw(`<h2 style="font-size:28px">歷屆考題</h2><p class="lead">依官方試卷原順序作答，限時 ${EXAM_MIN} 分鐘，滿分 100 分。${(sh => sh.length ? sh.join('、') + ' 學年度已移除舊課綱題，題數少於 25 題，分數依答對比例換算。' : '')(YEARS.filter(y => QS.filter(q => q.y === y).length < 25))}可在答案卡上跳題、改答，交卷後逐題檢討。</p>
   <div class="years">${YEARS.map(y => { const b = best(y); return `<button class="yc" data-y="${y}"><span class="muted">${y} 學年度統測</span><b>數學(B)</b><span class="muted">${b === null ? '尚未作答' : '最高 ' + b + ' 分'}${QS.filter(q => q.y === y).length < 25 ? ' · ' + QS.filter(q => q.y === y).length + ' 題' : ''}</span></button>`; }).join('')}</div>`);
   $app.querySelectorAll('[data-y]').forEach(b => b.onclick = () => startExam(+b.dataset.y));
 }
@@ -493,7 +493,7 @@ function vExam(how = 'top') {
   if (g('#pv')) g('#pv').onclick = () => { E.i--; vExam(); }; if (g('#nx')) g('#nx').onclick = () => { E.i++; vExam(); };
   const ask = () => { const left = E.list.length - Object.keys(E.ans).length; dialog(left ? `還有 ${left} 題未作答，確定要交卷嗎？` : '確定要交卷嗎？', '交卷', submit); };
   g('#sb').onclick = ask; if (g('#sb2')) g('#sb2').onclick = ask;
-  g('#qt').onclick = () => dialog('放棄這次模擬考？作答不會被記錄。', '放棄', () => { E = null; clearInterval(timer); vExamPick(); });
+  g('#qt').onclick = () => dialog('放棄這次作答？作答不會被記錄。', '放棄', () => { E = null; clearInterval(timer); vExamPick(); });
   toQ(how);
 }
 function submit() {
@@ -538,7 +538,7 @@ function vStats() {
   <div class="box row" style="gap:28px"><div><div class="muted">作答次數</div><div class="big">${total}</div></div><div><div class="muted">整體正確率</div><div class="big">${total ? Math.round(ok / total * 100) : 0}%</div></div><div><div class="muted">做過的題目</div><div class="big">${seen}<span style="font-size:18px;color:var(--sub)"> / ${QS.length}</span></div></div></div>
   <div class="box"><h2>各難度正確率</h2>${['易', '中', '難'].map(d => { const ls = D.log.filter(l => BY[l.id] && BY[l.id].d === d), ok2 = ls.filter(l => l.ok).length; return `<div class="bar"><span>${dgTag(d)} <span class="muted">${new Set(ls.map(l => l.id)).size}/${QS.filter(q => q.d === d).length}</span></span><span class="tr"><i style="width:${ls.length ? Math.round(ok2 / ls.length * 100) : 0}%"></i></span><span>${ls.length ? Math.round(ok2 / ls.length * 100) + '%' : '—'}</span></div>`; }).join('')}</div>
   <div class="box"><h2>各單元正確率</h2>${per.map(p => `<div class="bar"><span>${esc(p.u)} <span class="muted">${p.seen}/${p.tot}</span></span><span class="tr"><i style="width:${p.n ? Math.round(p.ok / p.n * 100) : 0}%"></i></span><span>${p.n ? Math.round(p.ok / p.n * 100) + '%' : '—'}</span></div>`).join('')}</div>
-  <div class="box"><h2>模擬考成績</h2>${ex.length ? `<div class="scroll"><table class="qt" style="width:100%"><thead><tr><th>日期</th><th>學年度</th><th>分數</th><th>用時</th></tr></thead><tbody>${ex.map(x => { const d = new Date(x.t); return `<tr><td>${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</td><td>${x.y}</td><td><b>${x.score}</b></td><td>${x.dur} 分</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">還沒有考過整份試卷。</div>'}</div>
+  <div class="box"><h2>歷屆考題成績</h2>${ex.length ? `<div class="scroll"><table class="qt" style="width:100%"><thead><tr><th>日期</th><th>學年度</th><th>分數</th><th>用時</th></tr></thead><tbody>${ex.map(x => { const d = new Date(x.t); return `<tr><td>${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</td><td>${x.y}</td><td><b>${x.score}</b></td><td>${x.dur} 分</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">還沒有考過整份試卷。</div>'}</div>
   <div class="box"><h2>匯出／匯入紀錄</h2><p class="muted" style="margin:0 0 10px">複製下面整段文字，到另一台裝置貼上後按「匯入」。</p><textarea id="io" spellcheck="false">${esc(JSON.stringify({ log: D.log, wrong: D.wrong, mastered: D.mastered, exams: D.exams }))}</textarea>
   <div class="row" style="margin-top:10px"><button class="btn ghost" id="cp">複製</button><button class="btn ghost" id="im">匯入</button><button class="btn ghost" id="rs" style="margin-left:auto">清除全部紀錄</button></div><p class="muted" id="msg"></p></div>`);
   const io = $app.querySelector('#io'), msg = $app.querySelector('#msg');
@@ -746,7 +746,7 @@ function drawTeacher() {
   <div class="box row" style="gap:28px"><div><div class="muted">學生人數</div><div class="big">${st.length}</div></div><div><div class="muted">本週有作答</div><div class="big">${st.filter(s => s.wn).length}</div></div><div><div class="muted">本週作答題次</div><div class="big">${wAll.length}</div></div><div><div class="muted">全班整體答對率</div><div class="big">${all.length ? Math.round(all.filter(l => l.ok).length / all.length * 100) : 0}%</div></div>
   <div class="row" style="margin-left:auto"><button class="btn ghost" id="trf">重新整理</button><button class="btn ghost" id="tcsv">複製成績表</button></div></div>
   <div class="box"><div class="row" style="justify-content:space-between"><h2 style="margin:0">學生作答狀況</h2><div class="chips">${[['wk', '本週題數'], ['tot', '總題數'], ['acc', '答對率'], ['last', '最近作答'], ['nick', '暱稱']].map(([k, n]) => `<button class="chip ${TV.sort === k ? 'on' : ''}" data-s="${k}">${n}</button>`).join('')}</div></div>
-  ${rows.length ? `<div class="scroll"><table class="qt tt"><thead><tr><th>暱稱</th>${CL.mode === 'gas' ? '' : '<th>Claude 帳號</th>'}<th>本週題數</th><th>本週答對率</th><th>總題數</th><th>總答對率</th><th>待訂正</th><th>模擬考</th><th>最近作答</th></tr></thead><tbody>${rows.map((s, i) => `<tr data-i="${st.indexOf(s)}" class="${TV.sel === st.indexOf(s) ? 'sel' : ''}"><td class="nk"></td>${CL.mode === 'gas' ? '' : '<td class="ac"></td>'}<td>${s.wn}</td><td>${s.wn ? p(s.wok / s.wn) : '—'}</td><td>${s.n}</td><td>${s.n ? p(s.ok / s.n) : '—'}</td><td>${s.nw}</td><td>${s.nex ? s.nex + ' 次・最高 ' + s.best : '—'}</td><td>${tm(s.last)}</td></tr>`).join('')}</tbody></table></div><p class="muted">點一位學生看詳細紀錄。</p>` : '<div class="empty">還沒有學生上傳紀錄。把網站分享給學生（參與者權限），他們設定暱稱後就會出現在這裡。</div>'}</div>
+  ${rows.length ? `<div class="scroll"><table class="qt tt"><thead><tr><th>暱稱</th>${CL.mode === 'gas' ? '' : '<th>Claude 帳號</th>'}<th>本週題數</th><th>本週答對率</th><th>總題數</th><th>總答對率</th><th>待訂正</th><th>歷屆考題</th><th>最近作答</th></tr></thead><tbody>${rows.map((s, i) => `<tr data-i="${st.indexOf(s)}" class="${TV.sel === st.indexOf(s) ? 'sel' : ''}"><td class="nk"></td>${CL.mode === 'gas' ? '' : '<td class="ac"></td>'}<td>${s.wn}</td><td>${s.wn ? p(s.wok / s.wn) : '—'}</td><td>${s.n}</td><td>${s.n ? p(s.ok / s.n) : '—'}</td><td>${s.nw}</td><td>${s.nex ? s.nex + ' 次・最高 ' + s.best : '—'}</td><td>${tm(s.last)}</td></tr>`).join('')}</tbody></table></div><p class="muted">點一位學生看詳細紀錄。</p>` : '<div class="empty">還沒有學生上傳紀錄。把網站分享給學生（參與者權限），他們設定暱稱後就會出現在這裡。</div>'}</div>
   <div id="tdet"></div>
   <div class="box"><h2>全班各單元答對率</h2>${uAgg.map(x => `<div class="bar"><span>${esc(x.u)} <span class="muted">${x.n} 題次</span></span><span class="tr"><i style="width:${x.r == null ? 0 : Math.round(x.r * 100)}%"></i></span><span>${p(x.r)}</span></div>`).join('')}</div>
   <div class="box"><h2>全班最常答錯的題目</h2><p class="muted" style="margin:0 0 8px">至少 3 題次作答的題目，依全班答對率由低到高；右側為全國答對率。</p>${hardQ.length ? `<div class="wl">${hardQ.map(h => { const q = BY[h.id]; return `<button class="wi" data-q="${h.id}"><span class="qn">${q.y}-${q.n}</span><span>${esc(q.t)}</span><span class="muted" style="flex:none">全班 ${p(h.r)}（${h.n} 題次）・全國 ${pct(q.st.P)}</span></button>`; }).join('')}</div>` : '<div class="empty">資料還不夠。</div>'}</div>`);
@@ -754,7 +754,7 @@ function drawTeacher() {
   $app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { TV.sort = b.dataset.s; drawTeacher(); });
   $app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { location.hash = 'practice'; setTimeout(() => run([BY[b.dataset.q]], 'practice'), 0); });
   $app.querySelector('#trf').onclick = vTeacher;
-  $app.querySelector('#tcsv').onclick = async () => { const csv = [['暱稱', 'Claude帳號', '本週題數', '本週答對率', '總題數', '總答對率', '待訂正', '模擬考次數', '模擬考最高分', '最近作答'].join(',')].concat(rows.map(s => [s.nick, s.acct, s.wn, s.wn ? p(s.wok / s.wn) : '', s.n, s.n ? p(s.ok / s.n) : '', s.nw, s.nex, s.best < 0 ? '' : s.best, tm(s.last)].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','))).join('\n'); try { await navigator.clipboard.writeText(csv); dialog('成績表已複製，可直接貼到 Excel 或 Google 試算表。', '好', null, ''); } catch (e) { dialog('無法自動複製，請改用電腦版瀏覽器再試一次。', '好', null, ''); } };
+  $app.querySelector('#tcsv').onclick = async () => { const csv = [['暱稱', 'Claude帳號', '本週題數', '本週答對率', '總題數', '總答對率', '待訂正', '歷屆考題次數', '歷屆考題最高分', '最近作答'].join(',')].concat(rows.map(s => [s.nick, s.acct, s.wn, s.wn ? p(s.wok / s.wn) : '', s.n, s.n ? p(s.ok / s.n) : '', s.nw, s.nex, s.best < 0 ? '' : s.best, tm(s.last)].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','))).join('\n'); try { await navigator.clipboard.writeText(csv); dialog('成績表已複製，可直接貼到 Excel 或 Google 試算表。', '好', null, ''); } catch (e) { dialog('無法自動複製，請改用電腦版瀏覽器再試一次。', '好', null, ''); } };
   if (TV.sel != null && st[TV.sel]) teacherDetail(st[TV.sel]);
 }
 function teacherDetail(s) {
@@ -764,9 +764,9 @@ function teacherDetail(s) {
   const box = document.getElementById('tdet');
   box.innerHTML = `<div class="box"><div class="row" style="justify-content:space-between"><h2 style="margin:0"><span class="dn"></span> 的作答紀錄</h2><button class="btn ghost" id="tcl">關閉</button></div>
   <h3 style="font-size:16px;margin:14px 0 6px">各單元答對率</h3>${per.length ? per.map(x => `<div class="bar"><span>${esc(x.u)} <span class="muted">${x.n} 題次</span></span><span class="tr"><i style="width:${Math.round(x.r * 100)}%"></i></span><span>${p(x.r)}</span></div>`).join('') : '<p class="muted">尚無資料</p>'}
-  <h3 style="font-size:16px;margin:14px 0 6px">模擬考</h3>${(s.exams || []).length ? `<div class="scroll"><table class="qt"><thead><tr><th>日期</th><th>學年度</th><th>分數</th><th>用時</th></tr></thead><tbody>${s.exams.slice().reverse().map(e => `<tr><td>${new Date(e.t).getMonth() + 1}/${new Date(e.t).getDate()}</td><td>${+e.y}</td><td>${+e.score}</td><td>${+e.dur} 分</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">尚未考過整份試卷</p>'}
+  <h3 style="font-size:16px;margin:14px 0 6px">歷屆考題</h3>${(s.exams || []).length ? `<div class="scroll"><table class="qt"><thead><tr><th>日期</th><th>學年度</th><th>分數</th><th>用時</th></tr></thead><tbody>${s.exams.slice().reverse().map(e => `<tr><td>${new Date(e.t).getMonth() + 1}/${new Date(e.t).getDate()}</td><td>${+e.y}</td><td>${+e.score}</td><td>${+e.dur} 分</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">尚未考過整份試卷</p>'}
   <h3 style="font-size:16px;margin:14px 0 6px">待訂正的錯題（${wr.length}）</h3>${wr.length ? `<div class="chips">${wr.map(id => `<span class="tag">${dgTag(BY[id].d)} ${BY[id].y}-${BY[id].n} ${esc(BY[id].t)}</span>`).join('')}</div>` : '<p class="muted">沒有</p>'}
-  <h3 style="font-size:16px;margin:14px 0 6px">最近 40 次作答</h3><div class="scroll"><table class="qt"><thead><tr><th>時間</th><th>題目</th><th>單元</th><th>結果</th><th>模式</th></tr></thead><tbody>${recent.map(l => { const q = BY[l.id]; return q ? `<tr><td>${new Date(l.t).getMonth() + 1}/${new Date(l.t).getDate()} ${String(new Date(l.t).getHours()).padStart(2, '0')}:${String(new Date(l.t).getMinutes()).padStart(2, '0')}</td><td>${q.y}-${q.n}</td><td>${esc(UNITS[q.u])}</td><td style="color:${l.ok ? 'var(--ok)' : 'var(--red)'}">${l.ok ? '對' : '錯'}</td><td>${{ practice: '練習', wrong: '錯題', exam: '模擬考' }[l.m] || ''}</td></tr>` : ''; }).join('')}</tbody></table></div></div>`;
+  <h3 style="font-size:16px;margin:14px 0 6px">最近 40 次作答</h3><div class="scroll"><table class="qt"><thead><tr><th>時間</th><th>題目</th><th>單元</th><th>結果</th><th>模式</th></tr></thead><tbody>${recent.map(l => { const q = BY[l.id]; return q ? `<tr><td>${new Date(l.t).getMonth() + 1}/${new Date(l.t).getDate()} ${String(new Date(l.t).getHours()).padStart(2, '0')}:${String(new Date(l.t).getMinutes()).padStart(2, '0')}</td><td>${q.y}-${q.n}</td><td>${esc(UNITS[q.u])}</td><td style="color:${l.ok ? 'var(--ok)' : 'var(--red)'}">${l.ok ? '對' : '錯'}</td><td>${{ practice: '練習', wrong: '錯題', exam: '歷屆考題' }[l.m] || ''}</td></tr>` : ''; }).join('')}</tbody></table></div></div>`;
   box.querySelector('.dn').textContent = s.nick || s.acct || '學生';
   box.querySelector('#tcl').onclick = () => { TV.sel = null; drawTeacher(); };
 }
