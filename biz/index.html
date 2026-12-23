@@ -593,6 +593,7 @@ function ranking() {
 /* 數學以外的科目不設排行榜，改顯示帳號狀態（登入／登出入口） */
 function acctHtml() {
   if (CL.mode !== 'gas') return '';
+  if (CL.old) return `<div class="box acctbox"><span>雲端的 Apps Script 還是舊版，尚未支援本科，所以暫時無法登入同步。現在的作答紀錄、錯題本、我的紀錄會先存在這台裝置；老師更新雲端程式後，登入時會自動合併上傳。</span><span class="muted">本科為額外練習，不列入「本週刷題王」排行榜。</span></div>`;
   return `<div class="box acctbox">${CL.nick ? `<span>已登入：<b class="mynk"></b>。作答紀錄自動同步到雲端，換手機或電腦用同一組暱稱與密碼登入就能接續。</span><a href="#" id="lgout">登出</a>` : `<span>尚未登入。登入後作答紀錄會同步到雲端（各科共用同一組帳號），換裝置也能接續，老師也看得到你的練習情形。</span><button class="btn ghost" id="setnk">登入</button>`}<span class="muted">本科為額外練習，不列入「本週刷題王」排行榜。</span></div>`;
 }
 function boardHtml() {
@@ -641,7 +642,9 @@ const decLog = str => String(str || '').split(',').filter(Boolean).map(x => { co
 function gasBody() { const w = wkStat(D.log); return { log: encLog(D.log), wrong: D.wrong, mastered: D.mastered, exams: D.exams.slice(-60), totN: D.log.length, totOK: D.log.filter(l => l.ok).length, wk: wkKey(), wN: w.n, wOK: w.ok }; }
 /* 數學A、B、C 共用同一組帳號（同一網域的 localStorage） */
 function gasAcct() { try { return JSON.parse(localStorage.getItem('tve:acct') || localStorage.getItem('tvemb:acct') || 'null'); } catch (e) { return null; } }
-async function gasBoard() { if (!BOARD) return; try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; lsSet(KEY + ':board', JSON.stringify({ wk: wkKey(), rows: CL.board })); } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
+async function gasBoard() {
+  if (!BOARD) { if (gas.v2) return; try { await gas({ a: 'board', wk: '' }); CL.old = false; } catch (e) { if (e && e.message === 'old') CL.old = true; } refresh(); return; }  /* 數學以外：只確認雲端程式支援本科 */
+  try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; lsSet(KEY + ':board', JSON.stringify({ wk: wkKey(), rows: CL.board })); } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
 async function gasLogin(name, pin) {
   const r = await gas({ a: 'login', name, pin, data: D.log.length ? gasBody() : null });
   if (!r.ok) return r;
@@ -687,9 +690,9 @@ if (CL.mode === 'gas') (async () => {
   try { const c = JSON.parse(lsGet(KEY + ':board') || 'null'); if (c && c.wk === wkKey() && Array.isArray(c.rows)) { CL.board = c.rows; CL.ready = true; } } catch (e) {}
   CL.db = null; const bp = gasBoard();
   const acct = gasAcct();
-  if (acct && acct.name) { CL.nick = acct.name; refresh(); /* 只先顯示暱稱；登入合併完雲端紀錄前不上傳 */ try { const r = await gasLogin(acct.name, acct.pin); if (!r.ok) { lsSet('tve:acct', ''); lsSet('tvemb:acct', ''); CL.nick = ''; refresh(); } } catch (e) { CL.me = CL.nick = acct.name; CL.pin = acct.pin; CL.err = 'net'; } }
+  if (acct && acct.name) { CL.nick = acct.name; refresh(); /* 只先顯示暱稱；登入合併完雲端紀錄前不上傳 */ try { const r = await gasLogin(acct.name, acct.pin); if (!r.ok) { lsSet('tve:acct', ''); lsSet('tvemb:acct', ''); CL.nick = ''; refresh(); } } catch (e) { if (e && e.message === 'old') { CL.old = true; CL.me = CL.nick = ''; refresh(); } else { CL.me = CL.nick = acct.name; CL.pin = acct.pin; CL.err = 'net'; } } }
   await bp;
-  if (!CL.nick && !lsGet('tvems:skiplogin')) { lsSet('tvems:skiplogin', '1'); askLogin(); }
+  if (!CL.nick && !CL.old && !lsGet('tvems:skiplogin')) { lsSet('tvems:skiplogin', '1'); askLogin(); }
   setInterval(() => { if (document.visibilityState === 'visible' && (location.hash || '#practice') === '#practice' && !S) gasBoard(); }, 60000);
 })();
 else (async () => {
@@ -709,7 +712,6 @@ else (async () => {
   if (CL.nick) push(); else if (CL.can) askNick();
 })();
 function refresh() {
-  if (!BOARD) return;
   const h = (location.hash || '#practice').slice(1); if (!((h === 'practice' || h === '') && !S)) return;
   const b = $app.querySelector('.board, .acctbox'); if (b && $app.querySelector('#go')) { const t = document.createElement('div'); t.innerHTML = boardHtml(); b.replaceWith(t.firstElementChild); fillBoardNames(); } else route();
 }
