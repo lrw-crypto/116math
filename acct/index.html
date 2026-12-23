@@ -209,7 +209,7 @@ const ansTxt = q => q.a === 'ABCD' ? '送分' : q.a.split('').map(k => '(' + k +
 const KEY = 'tvemk:v1', SUBJ_CODE = 'K', EXAM_MIN = 50, FM_TITLE = '相關重點';
 const TXT = 'NW'.includes(SUBJ_CODE);  /* 英文、國文：試題文字有底線、粗體、空格標記 */
 const TEX = 'BCA'.includes(SUBJ_CODE);  /* 只有數學以 $ 當數學式分隔；數技（Excel 的 $A$1）、商概、會計（金額 $）、經濟、英文改用 \\( \\) */
-const BOARD = 'BCA'.includes(SUBJ_CODE);  /* 本週刷題王只計算數學；數技、商概、會計、經濟、英文、國文為額外提供，不設排行榜 */
+const BOARD = true;  /* 每一科各有自己的「本週刷題王」（依各科工作表的本週題數與答對率排名） */
 if (!window.claude && !/claude/i.test(location.hostname)) document.querySelectorAll('.xl').forEach(x => x.hidden = false);
 let D;
 function load() { try { D = JSON.parse(localStorage.getItem(KEY)) } catch (e) { D = null } D = Object.assign({ log: [], wrong: {}, mastered: {}, exams: [], cfg: { units: [], years: [], diffs: [], count: 10, rand: true } }, D || {}); }
@@ -590,14 +590,14 @@ function ranking() {
   const wk = wkKey(), rows = CL.board.filter(b => b.wk === wk && b.n >= MIN_N), maxN = Math.max(1, ...rows.map(r => r.n));
   return rows.map(r => ({ ...r, acc: r.ok / r.n, score: 50 * r.n / maxN + 50 * r.ok / r.n })).sort((a, b) => b.score - a.score || b.n - a.n);
 }
-/* 數學以外的科目不設排行榜，改顯示帳號狀態（登入／登出入口） */
+/* 帳號狀態（登入／登出入口）：雲端程式尚未支援本科時顯示說明 */
 function acctHtml() {
   if (CL.mode !== 'gas') return '';
-  if (CL.old) return `<div class="box acctbox"><span>雲端的 Apps Script 還是舊版，尚未支援本科，所以暫時無法登入同步。現在的作答紀錄、錯題本、我的紀錄會先存在這台裝置；老師更新雲端程式後，登入時會自動合併上傳。</span><span class="muted">本科為額外練習，不列入「本週刷題王」排行榜。</span></div>`;
+  if (CL.old) return `<div class="box acctbox"><span>雲端的 Apps Script 還是舊版，尚未支援本科，所以本科暫時無法登入、同步與顯示排行榜。現在的作答紀錄、錯題本、我的紀錄會先存在這台裝置；老師更新雲端程式後，登入時會自動合併上傳。</span></div>`;
   return `<div class="box acctbox">${CL.nick ? `<span>已登入：<b class="mynk"></b>。作答紀錄自動同步到雲端，換手機或電腦用同一組暱稱與密碼登入就能接續。</span><a href="#" id="lgout">登出</a>` : `<span>尚未登入。登入後作答紀錄會同步到雲端（各科共用同一組帳號），換裝置也能接續，老師也看得到你的練習情形。</span><button class="btn ghost" id="setnk">登入</button>`}<span class="muted">本科為額外練習，不列入「本週刷題王」排行榜。</span></div>`;
 }
 function boardHtml() {
-  if (!BOARD) return acctHtml();
+  if (!BOARD || CL.old) return acctHtml();
   const ws = weekStart(), we = ws + 6 * 864e5, md = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
   if (!CL.ready) return `<div class="box board"><div class="bh"><h2>本週刷題王</h2><span class="muted">${md(ws)}–${md(we)}</span></div><p class="muted" style="margin:0">${CL.err === 'off' ? '排行榜需要登入 Claude 才能顯示。' : CL.err === 'net' ? '暫時連不上排行榜，請稍後重新整理。' : '排行榜載入中…'}</p></div>`;
   const R = ranking(), mine = R.findIndex(r => r.id === CL.me), my = wkStat(D.log), medal = ['🥇', '🥈', '🥉', '4', '5'];
@@ -643,8 +643,8 @@ function gasBody() { const w = wkStat(D.log); return { log: encLog(D.log), wrong
 /* 數學A、B、C 共用同一組帳號（同一網域的 localStorage） */
 function gasAcct() { try { return JSON.parse(localStorage.getItem('tve:acct') || localStorage.getItem('tvemb:acct') || 'null'); } catch (e) { return null; } }
 async function gasBoard() {
-  if (!BOARD) { if (gas.v2) return; try { await gas({ a: 'board', wk: '' }); CL.old = false; } catch (e) { if (e && e.message === 'old') CL.old = true; } refresh(); return; }  /* 數學以外：只確認雲端程式支援本科 */
-  try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; lsSet(KEY + ':board', JSON.stringify({ wk: wkKey(), rows: CL.board })); } } catch (e) { CL.err = 'net'; } CL.ready = true; refresh(); }
+  if (!BOARD) { if (gas.v2) return; try { await gas({ a: 'board', wk: '' }); CL.old = false; } catch (e) { if (e && e.message === 'old') CL.old = true; } refresh(); return; }  /* 不設排行榜的科目：只確認雲端程式支援本科 */
+  try { const r = await gas({ a: 'board', wk: wkKey() }); if (r.ok) { CL.board = r.rows.map(x => ({ id: x.nick, nick: x.nick, wk: wkKey(), n: x.n, ok: x.ok })); CL.err = ''; lsSet(KEY + ':board', JSON.stringify({ wk: wkKey(), rows: CL.board })); } } catch (e) { if (e && e.message === 'old') CL.old = true; else CL.err = 'net'; } CL.ready = true; refresh(); }
 async function gasLogin(name, pin) {
   const r = await gas({ a: 'login', name, pin, data: D.log.length ? gasBody() : null });
   if (!r.ok) return r;
@@ -654,7 +654,7 @@ async function gasLogin(name, pin) {
 }
 function askLogin() {
   const d = document.createElement('div'); d.className = 'dlg';
-  d.innerHTML = `<div role="dialog" aria-modal="true"><h2 style="font-size:20px;margin:0 0 8px">${BOARD ? '登入，加入排行榜' : '登入，同步作答紀錄'}</h2><p class="muted" style="margin:0 0 10px">第一次使用會自動建立帳號。暱稱建議用「座號＋名字」，老師才認得是你；之後換手機或電腦，用同樣的暱稱和密碼登入就能接續紀錄。${BOARD ? '暱稱、本週題數與答對率會顯示在排行榜，' : '本科為額外練習，不列入「本週刷題王」排行榜；'}老師可以看到你的完整作答紀錄。</p>
+  d.innerHTML = `<div role="dialog" aria-modal="true"><h2 style="font-size:20px;margin:0 0 8px">${BOARD ? '登入，加入排行榜' : '登入，同步作答紀錄'}</h2><p class="muted" style="margin:0 0 10px">第一次使用會自動建立帳號。暱稱建議用「座號＋名字」，老師才認得是你；之後換手機或電腦，用同樣的暱稱和密碼登入就能接續紀錄。${BOARD ? '暱稱、本科本週題數與答對率會顯示在本科的排行榜，' : '本科為額外練習，不列入「本週刷題王」排行榜；'}老師可以看到你的完整作答紀錄。</p>
   <label class="muted">暱稱</label><input id="lgn" maxlength="20" autocomplete="off" class="tin" placeholder="例如 05 王小明">
   <label class="muted" style="display:block;margin-top:10px">4 位數密碼</label><input id="lgp" maxlength="4" inputmode="numeric" autocomplete="off" class="tin" placeholder="例如 1234">
   <p id="lge" style="color:var(--red);min-height:1.4em;margin:8px 0 0"></p>
