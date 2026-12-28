@@ -114,6 +114,7 @@ table.qt.wrap{white-space:normal;font-size:14.5px;width:100%}table.qt.wrap td,ta
 .sheet button.r i{background:var(--ok);border-color:var(--ok)}.sheet button.w i{background:var(--bad);border-color:var(--bad)}
 .timer{font-family:"Noto Serif TC",serif;font-size:30px;font-weight:900;font-variant-numeric:tabular-nums}
 .timer.low{color:var(--red)}
+.sendrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 0 0}.sendrow .muted{font-size:14px}
 .nav2{display:flex;justify-content:space-between;gap:10px;margin:18px 0 0;flex-wrap:wrap}
 .years{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .yc{border:1.5px solid var(--line);background:var(--paper);border-radius:14px;padding:16px;text-align:start;min-height:120px;display:grid;align-content:space-between;gap:8px}
@@ -445,18 +446,21 @@ function vPractice() {
 /* ---------- 一題一題作答（練習／錯題） ---------- */
 let S = null;
 function run(list, mode) {
-  const go = () => { S = { list: list.map(q => q.id), i: 0, mode, ans: {}, right: 0 }; if (FX) FX.start(mode); vRun(); };
+  const go = () => { S = { list: list.map(q => q.id), i: 0, mode, ans: {}, sel: {}, right: 0 }; if (FX) FX.start(mode); vRun(); };
   FX ? FX.brief(mode, go) : go();
 }
 function vRun(how = 'top') {
-  const q = BY[S.list[S.i]], a = S.ans[q.id], done = !!a;
+  const q = BY[S.list[S.i]], a = S.ans[q.id], done = !!a, sel = S.sel[q.id];
   if (FX && !FX.on() && S.list.some(id => !S.ans[id])) { S.fx = null; FX.start(S.mode); }  /* 結束後又回來接著做，算新的一次 */
   const verdict = done ? `<div class="verdict ${isOk(q, a) ? 'ok' : 'no'}">${isOk(q, a) ? '答對了！' : `答錯了，正確答案是 ${ansTxt(q)}`}</div>` : '';
   const sheet = S.list.map((id, i) => { const x = S.ans[id]; return `<button data-j="${i}" class="${i === S.i ? 'cur' : ''} ${x ? (isOk(BY[id], x) ? 'r' : 'w') : ''}" aria-label="第 ${i + 1} 題">${i + 1}<i></i></button>`; }).join('');
-  draw(`<div class="qwrap"><div>${qCard(q, `${S.i + 1} / ${S.list.length}`, { pick: a, reveal: done, lock: done, verdict, exp: true })}
-  <div class="nav2"><button class="btn ghost" id="pv" ${S.i ? '' : 'disabled'}>上一題</button>${S.i < S.list.length - 1 ? `<button class="btn" id="nx">下一題</button>` : `<button class="btn" id="fin">結束並看結果</button>`}</div></div>
+  draw(`<div class="qwrap"><div>${qCard(q, `${S.i + 1} / ${S.list.length}`, { pick: done ? a : sel, reveal: done, lock: done, verdict, exp: true })}
+  ${done ? '' : `<div class="sendrow"><button class="btn" id="send" ${sel ? '' : 'disabled'}>送出答案</button><span class="muted" aria-live="polite">${sel ? `已選 (${sel})，還可以改選；確定後按「送出答案」看對錯與詳解。` : '先點選一個答案，想好了再按「送出答案」。'}</span></div>`}
+  <div class="nav2"><button class="btn ghost" id="pv" ${S.i ? '' : 'disabled'}>上一題</button>${S.i < S.list.length - 1 ? `<button class="btn${done ? '' : ' ghost'}" id="nx">下一題</button>` : `<button class="btn" id="fin">結束並看結果</button>`}</div></div>
   <aside class="side"><div class="muted">${S.mode === 'wrong' ? '錯題重練' : '自由練習'} · 答對 ${Object.entries(S.ans).filter(([id, k]) => isOk(BY[id], k)).length} / ${Object.keys(S.ans).length}</div><div class="sheet" style="margin-top:10px">${sheet}</div></aside></div>`);
-  $app.querySelectorAll('.opt').forEach(b => b.onclick = () => { const k = b.dataset.k; S.ans[q.id] = k; rec(q, isOk(q, k), S.mode); if (FX && S.list.every(id => S.ans[id])) S.fx = FX.end('d'); vRun('verdict'); });
+  /* 點選項只是「選取」，可以一直改；按「送出答案」才判斷對錯、顯示詳解並記錄 */
+  $app.querySelectorAll('.opt').forEach(b => b.onclick = () => { S.sel[q.id] = b.dataset.k; vRun('keep'); const f = $app.querySelector(`.opt[data-k="${b.dataset.k}"]`); if (f) f.focus({ preventScroll: true }); });
+  const send = $app.querySelector('#send'); if (send) send.onclick = () => { const k = S.sel[q.id]; if (!k) return; S.ans[q.id] = k; delete S.sel[q.id]; rec(q, isOk(q, k), S.mode); if (FX && S.list.every(id => S.ans[id])) S.fx = FX.end('d'); vRun('verdict'); };
   $app.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { S.i = +b.dataset.j; vRun(); });
   const pv = $app.querySelector('#pv'), nx = $app.querySelector('#nx'), fin = $app.querySelector('#fin');
   if (pv) pv.onclick = () => { S.i--; vRun(); }; if (nx) nx.onclick = () => { S.i++; vRun(); };
