@@ -4,7 +4,7 @@ window.CLOUD_URL = "https://script.google.com/macros/s/AKfycbwoknYh9Xgb-2P0bPAuh
 
 // 切換視窗偵測（九科共用，程式在 guard.js）。改完存檔、網站更新後就生效，不用動 Apps Script。
 window.GUARD = {
-  practice: 'log',   // 自由練習、錯題本：'log' 記錄並提醒、'stop' 超過次數就停止、'off' 關閉
+  practice: 'stop',  // 自由練習、錯題本：'stop' 超過次數就停止（刷題中不可切換視窗）、'log' 只記錄並提醒、'off' 關閉
   exam: 'stop',      // 歷屆考題：同上；'stop' 會替學生自動交卷
   limit: 2,          // 'stop' 模式可以離開幾次：2＝第 3 次停止，0＝一離開就停止
   grace: 3,          // 離開幾秒以內不算（避免誤觸、跳出通知就被記錄）
